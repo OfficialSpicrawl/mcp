@@ -26,6 +26,9 @@ const TOOLS = {
   // Renders one public page and returns its brand links and values; creates nothing, but bills each call.
   spicrawl_brand: ["Extract a site's brand", true, false, true],
 
+  // Reads Spicrawl's own job index; creates nothing, but bills each call.
+  spicrawl_jobs_search: ["Search job postings", true, false, true],
+
   // Queues work that fetches arbitrary public URLs.
   spicrawl_batch_submit: ["Submit a batch scrape job", false, false, true],
   // Reads of the caller's own jobs and their stored results.
@@ -182,8 +185,8 @@ function descriptions(schema, out = []) {
 const hints = (t) => [t.title, t.annotations.readOnlyHint, t.annotations.destructiveHint, t.annotations.openWorldHint];
 
 describe("tool annotations and titles", () => {
-  test("the table lists exactly the 29 registered tools", () => {
-    assert.equal(Object.keys(TOOLS).length, 29);
+  test("the table lists exactly the 30 registered tools", () => {
+    assert.equal(Object.keys(TOOLS).length, 30);
     assert.deepEqual(tools.map((t) => t.name).sort(), Object.keys(TOOLS).sort());
   });
 
@@ -385,8 +388,8 @@ describe("partner profile tool annotations", () => {
     assert.deepEqual(destructive, ["spicrawl_partner_give_credits", "spicrawl_partner_tier_delete", "spicrawl_partner_user_suspend"]);
   });
 
-  test("the standard listing keeps exactly its 29 tools, and no partner tool is in it", () => {
-    assert.equal(tools.length, 29);
+  test("the standard listing keeps exactly its 30 tools, and no partner tool is in it", () => {
+    assert.equal(tools.length, 30);
     assert.deepEqual(tools.filter((t) => t.name.startsWith("spicrawl_partner_")), []);
   });
 });
@@ -395,8 +398,8 @@ describe("webhook and monitor tool annotations (key with both scopes)", () => {
   const SCOPED = { ...WEBHOOK_TOOLS, ...MONITOR_TOOLS };
   const scoped = () => scopedTools.filter((t) => t.name in SCOPED);
 
-  test("a key with both scopes is offered the 29 standard tools plus every webhook and monitor tool", () => {
-    assert.equal(scopedTools.length, 29 + Object.keys(SCOPED).length);
+  test("a key with both scopes is offered the 30 standard tools plus every webhook and monitor tool", () => {
+    assert.equal(scopedTools.length, 30 + Object.keys(SCOPED).length);
     assert.deepEqual(scoped().map((t) => t.name).sort(), Object.keys(SCOPED).sort());
   });
 

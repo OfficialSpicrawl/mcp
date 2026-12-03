@@ -14,6 +14,7 @@ import { registerRequestsTools } from "./tools/requests.js";
 import { registerBrowserTools } from "./tools/browser.js";
 import { registerDocsTools } from "./tools/docs.js";
 import { registerBrandTools } from "./tools/brand.js";
+import { registerJobsTools } from "./tools/jobs.js";
 import { registerWebhookTools } from "./tools/webhooks.js";
 import { registerMonitorTools } from "./tools/monitors.js";
 import { registerFeedbackTools } from "./tools/feedback.js";
@@ -224,6 +225,7 @@ export function buildServer(client: ILayerClient, options: ServerOptions = {}): 
       : [
           registerScrapeTools,
           registerBrandTools,
+          registerJobsTools,
           registerBatchTools,
           registerSessionsTools,
           registerUsageTools,

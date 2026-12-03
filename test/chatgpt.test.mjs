@@ -283,6 +283,8 @@ describe("metadata, challenge and kill switch", () => {
 // [title, readOnly, destructive, openWorld, scopes]
 const PROFILE = {
   spicrawl_scrape: ["Fetch a web page", true, false, true, ["scrape"]],
+  spicrawl_brand: ["Extract a site's brand", true, false, true, ["scrape"]],
+  spicrawl_jobs_search: ["Search job postings", true, false, true, ["scrape"]],
   spicrawl_batch_submit: ["Start a batch fetch", false, false, true, ["batch"]],
   spicrawl_batch_status: ["Check a batch fetch", true, false, false, ["batch"]],
   spicrawl_batch_results: ["Read a batch fetch's pages", true, false, false, ["batch"]],
@@ -296,6 +298,13 @@ const ARGS = {
     ["url", "format", "render", "main_content_only", "include_tags", "exclude_tags", "links", "extract", "autoparse",
       "wait_for", "cache", "cache_ttl", "max_cost", "scroll_pages"],
     ["url"],
+  ],
+  spicrawl_brand: [["url", "include"], ["url"]],
+  spicrawl_jobs_search: [
+    ["title", "companies", "posting_id", "posted_within", "first_seen_within", "region", "country", "workplace", "visa_sponsorship",
+      "platforms", "seniority", "employment_type", "skills", "language", "salary_min", "salary_currency", "status",
+      "include_description", "limit", "cursor"],
+    [],
   ],
   spicrawl_batch_submit: [["urls", "format", "render", "main_content_only", "max_cost", "credit_budget"], ["urls"]],
   spicrawl_batch_status: [["job_id"], ["job_id"]],
