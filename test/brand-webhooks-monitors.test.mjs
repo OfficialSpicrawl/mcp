@@ -66,24 +66,24 @@ describe("which tools each key scope is offered", () => {
   test("no scopes: brand is present, no webhook or monitor tool", async () => {
     const n = await names(clients.plain);
     assert.ok(n.includes("spicrawl_brand"));
-    assert.equal(n.length, 29);
+    assert.equal(n.length, 30);
     for (const t of [...WEBHOOK_TOOLS, ...MONITOR_TOOLS]) assert.ok(!n.includes(t), t);
   });
 
   test("the webhooks scope adds exactly the webhook tools", async () => {
     const n = await names(clients.webhooks);
     assert.deepEqual(n.filter((t) => /webhook|monitor/.test(t)), [...WEBHOOK_TOOLS].sort());
-    assert.equal(n.length, 29 + WEBHOOK_TOOLS.length);
+    assert.equal(n.length, 30 + WEBHOOK_TOOLS.length);
   });
 
   test("the monitors scope adds exactly the monitor tools", async () => {
     const n = await names(clients.monitors);
     assert.deepEqual(n.filter((t) => /webhook|monitor/.test(t)), [...MONITOR_TOOLS].sort());
-    assert.equal(n.length, 29 + MONITOR_TOOLS.length);
+    assert.equal(n.length, 30 + MONITOR_TOOLS.length);
   });
 
   test("both scopes add both groups", async () => {
-    assert.equal((await names(clients.both)).length, 29 + 16);
+    assert.equal((await names(clients.both)).length, 30 + 16);
   });
 
   test("a scope-gated tool is refused on a key without the scope, without reaching the API", async () => {
@@ -97,18 +97,18 @@ describe("which tools each key scope is offered", () => {
     const card = await (await fetch(`${mcp.base}/.well-known/mcp/server-card.json`)).json();
     const keyless = JSON.parse((await rawPost(mcp.mcpURL, { body: TOOLS_LIST_BODY })).text).result.tools;
     assert.deepEqual(keyless, card.tools);
-    assert.equal(card.tools.length, 29);
+    assert.equal(card.tools.length, 30);
     assert.ok(card.tools.some((t) => t.name === "spicrawl_brand"));
     assert.deepEqual(card.tools.filter((t) => /webhook|monitor/.test(t.name)), []);
   });
 
-  test("the ChatGPT surface has no brand, webhook or monitor tool", async () => {
+  test("the ChatGPT surface has no webhook or monitor tool", async () => {
     const tok = oat("scoped");
     intro.tokens.set(tok, claims({ api_key: SCOPED_KEY }));
     const { json } = await chatgptPost(mcp.chatgptURL, { token: tok, body: { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} } });
     const listed = json.result.tools.map((t) => t.name);
     assert.ok(listed.length > 0);
-    assert.deepEqual(listed.filter((n) => /brand|webhook|monitor/.test(n)), []);
+    assert.deepEqual(listed.filter((n) => /webhook|monitor/.test(n)), []);
   });
 });
 

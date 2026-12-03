@@ -2,9 +2,11 @@
  * The restricted tool profile served on `/chatgpt/mcp`.
  *
  * A smaller, read-mostly set than `/mcp`, shaped by OpenAI's app guidelines:
- * a scrape is always a GET with no browser actions, custom headers, proxies,
- * sessions or engine pins; a batch takes a short list of URLs with a credit
- * budget; results come back without request ids, timestamps or internal ids.
+ * scrape, brand, job search, batch and docs tools. A scrape is always a GET
+ * with no browser actions, custom headers, proxies, sessions or engine pins;
+ * a batch takes a short list of URLs with a credit budget; job search leaves
+ * out contact lookup (personal data); results come back without request ids,
+ * timestamps or internal ids.
  * Every tool states its OAuth scopes (`securitySchemes`, top level and in
  * `_meta`) so the client can ask for the right consent.
  */
@@ -18,6 +20,8 @@ import { SERVER_NAME, SERVER_VERSION, SpicrawlMcpServer, type RequiredToolAnnota
 import { API_ARG_NAMES, run } from "../tools/common.js";
 import { batchResults, jobPath } from "../tools/batch.js";
 import { registerDocsTools } from "../tools/docs.js";
+import { BRAND_DESCRIPTION, BRAND_INPUT, SECTIONS } from "../tools/brand.js";
+import { JOBS_INPUT, jobsBody, jobsDescription } from "../tools/jobs.js";
 import type { Scope } from "./oauth.js";
 
 export type SecurityScheme = { type: "oauth2"; scopes: Scope[] };
@@ -25,6 +29,8 @@ export type SecurityScheme = { type: "oauth2"; scopes: Scope[] };
 /** Each tool on this surface with the scopes a call to it needs. Anything else registered is dropped. */
 export const TOOL_SCOPES: Record<string, Scope[]> = {
   spicrawl_scrape: ["scrape"],
+  spicrawl_brand: ["scrape"],
+  spicrawl_jobs_search: ["scrape"],
   spicrawl_batch_submit: ["batch"],
   spicrawl_batch_status: ["batch"],
   spicrawl_batch_results: ["batch"],
@@ -165,6 +171,28 @@ export function sanitizeScrape(data: unknown): unknown {
   // The client's text-body marker is a symbol, which pick() drops; run() needs it to
   // put a text body's notes in their own block.
   if ((data as Record<PropertyKey, unknown>)[TEXT_BODY] === true) (out as Record<PropertyKey, unknown>)[TEXT_BODY] = true;
+  return out;
+}
+
+/** A brand result: the documented sections, the URLs, the credits charged and the warnings. */
+const BRAND_KEYS = ["url", "final_url", ...SECTIONS, "credits", "warnings"] as const;
+/** A job search page. Contacts are personal data and are not offered here. */
+const JOBS_KEYS = ["jobs", "next_cursor", "credits_used", "matches_without_date_filters", "company_matches"] as const;
+
+export function sanitizeBrand(data: unknown): unknown {
+  return isObj(data) ? pick(data, BRAND_KEYS) : data;
+}
+
+export function sanitizeJobs(data: unknown): unknown {
+  if (!isObj(data)) return data;
+  const out = pick(data, JOBS_KEYS);
+  if (Array.isArray(out.jobs)) {
+    out.jobs = out.jobs.map((j) => {
+      if (!isObj(j)) return j;
+      const { people: _people, contact_lookup_source: _source, ...rest } = j;
+      return rest;
+    });
+  }
   return out;
 }
 
@@ -324,6 +352,30 @@ function registerChatgptTools(server: ChatgptMcpServer, client: ILayerClient, ct
         API_ARG_NAMES,
       );
     },
+  );
+
+  server.registerTool(
+    "spicrawl_brand",
+    {
+      title: "Extract a site's brand",
+      description: BRAND_DESCRIPTION,
+      inputSchema: BRAND_INPUT,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    async ({ url, include }) =>
+      call(ctx, ["scrape"], async () => sanitizeBrand(await client.request("POST", "/v1/brand", { url, include })), API_ARG_NAMES),
+  );
+
+  server.registerTool(
+    "spicrawl_jobs_search",
+    {
+      title: "Search job postings",
+      description: jobsDescription(false),
+      inputSchema: JOBS_INPUT,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    async (input) =>
+      call(ctx, ["scrape"], async () => sanitizeJobs(await client.request("POST", "/v1/jobs/search", jobsBody(input))), API_ARG_NAMES),
   );
 
   server.registerTool(

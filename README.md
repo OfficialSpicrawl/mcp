@@ -54,6 +54,7 @@ Both transports serve the same `spicrawl_*` tools (see [Tools](#tools)): 28 with
 - **Batch scrape thousands of URLs** as one async job, up to 10,000 items per call, with 9 tools to submit, poll, page through results, retry, cancel and keep a job open so you can append URLs as you discover them.
 - **Keep a logged-in browser** with persistent sessions: cookies, storage and a fixed rendering tier reused across scrapes.
 - **Read a company's brand** (logos, colours, fonts, socials, hero tagline) from one rendered page with `spicrawl_brand`, and **watch pages for changes** with monitors that notify a signed webhook.
+- **Search open job postings** with `spicrawl_jobs_search`: filter by title, location, remote, visa sponsorship, skills and salary, and page through the results. It reads an index of postings, not the job boards.
 - **Answer "what did that cost?"** from usage and request-log tools, and **read the Spicrawl docs** from inside the agent.
 
 ## Use cases
@@ -93,6 +94,12 @@ To call a site's JSON API or submit a POST form, set `method` to POST, PUT, PATC
 | Tool | What it does | Key parameters |
 |---|---|---|
 | `spicrawl_brand` | A site's identity, logo links, icons, colours, fonts, images, video links and socials from one rendered page. Links only; nothing is downloaded. Billed like a JavaScript-rendered scrape (3 credits typically). | `url`, `include` |
+
+### Job search
+
+| Tool | What it does | Key parameters |
+|---|---|---|
+| `spicrawl_jobs_search` | Search Spicrawl's index of open job postings (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee, Breezy, Pinpoint, Personio, Workday, Y Combinator, Wellfound, TechTree, Reddit). Up to 50 per call, newest first; pass `next_cursor` back as `cursor` for more. Each posting has an `apply_url`. 2 credits per call, plus 5 per posting with contacts when `find_contacts` is set. | `title`, `companies`, `posted_within`, `first_seen_within`, `region`, `country`, `workplace`, `visa_sponsorship`, `platforms`, `seniority`, `employment_type`, `skills`, `language`, `salary_min`, `salary_currency`, `status`, `include_description`, `find_contacts`, `limit` (max 50), `cursor` |
 
 ### Batch scrape many URLs
 
@@ -510,11 +517,13 @@ Authentication takes OAuth access tokens (`spicrawl_oat_…`) only:
 
 Each token is checked with `POST <issuer>/api/oauth/introspect` (`Authorization: Bearer <SPICRAWL_OAUTH_INTROSPECT_SECRET>`, form body `token=…`). Only `active: true` with `aud` equal to the resource is accepted. A positive answer is cached by the token's SHA-256 for at most 30 seconds and never past its `exp`. Tools run upstream under the `api_key` the introspection returns; neither it nor the token is logged. If the API refuses that key mid-call, the tool returns an error whose `_meta["mcp/www_authenticate"]` carries a fresh `invalid_token` challenge, and the token is dropped from the cache.
 
-The endpoint lists six tools, each with explicit `readOnlyHint`/`destructiveHint`/`openWorldHint`, a title, and `securitySchemes: [{type: "oauth2", scopes: [...]}]` (also in `_meta.securitySchemes`):
+The endpoint lists eight tools, each with explicit `readOnlyHint`/`destructiveHint`/`openWorldHint`, a title, and `securitySchemes: [{type: "oauth2", scopes: [...]}]` (also in `_meta.securitySchemes`):
 
 | Tool | Scopes | Arguments |
 |---|---|---|
 | `spicrawl_scrape` | `scrape` | `url` (http/https only), `format` (`markdown`/`text`/`html`/`json`), `render`, `main_content_only`, `include_tags`, `exclude_tags`, `links`, `extract` (CSS selectors), `autoparse`, `wait_for`, `scroll_pages` (render, costs as a full browser), `cache`, `cache_ttl`, `max_cost` (default 5). Always an HTTP GET. |
+| `spicrawl_brand` | `scrape` | `url`, `include`. As on `/mcp`. |
+| `spicrawl_jobs_search` | `scrape` | The `/mcp` arguments except `find_contacts` (contact lookup is not offered here). Postings come back without `people`. |
 | `spicrawl_batch_submit` | `batch` | `urls` (1 to 25), `format`, `render`, `main_content_only`, `max_cost`, `credit_budget` (default 50). |
 | `spicrawl_batch_status` | `batch` | `job_id`. |
 | `spicrawl_batch_results` | `batch` | `job_id`, `status`, `limit` (default 25, max 100), `cursor`. |

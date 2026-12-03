@@ -3,6 +3,11 @@
 All notable changes to `@spicrawl/mcp` are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.5.1 — Job search — 2026-12-03
+
+- **Added:** `spicrawl_jobs_search` searches Spicrawl's index of open job postings (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee, Breezy, Pinpoint, Personio, Workday, Y Combinator, Wellfound, TechTree and Reddit hiring posts) by title, location, remote, visa sponsorship, skills, seniority and salary. Up to 50 postings per call, with a cursor for more. 2 credits per call. It is offered to every standard key.
+- **Added:** the ChatGPT endpoint offers `spicrawl_jobs_search` (without contact lookup) and `spicrawl_brand`, both under the `scrape` scope, so an existing connection needs no new consent.
+
 ## 0.5.0 — Scrape escalates by default — 2026-12-03
 
 - **Changed:** `spicrawl_scrape` sends `mode=auto` when you set no `mode`, `render`, `stealth`, `body`, `session_id` or POST/PUT/PATCH/DELETE `method` (and no `screenshot`). It tries a plain fetch, then JavaScript rendering, then a full browser, and bills only the step that returned the page, so a bot check that stops a plain fetch no longer fails the call. Your own choices are sent exactly as given; `render: false` forces a plain fetch.
