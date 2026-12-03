@@ -47,7 +47,7 @@ Both transports serve the same `spicrawl_*` tools (see [Tools](#tools)): 28 with
 ## What it does
 
 - **Scrape any URL to Markdown**, text, HTML, a JSON envelope or a printed PDF with one tool, `spicrawl_scrape`. Markdown is the default and strips the page to its main content. `format: "json"` returns that main content as Markdown in `content`, plus `sections` (`{level, heading, text}` split on headings); use `format: "html"` for the raw document. When the API has advice on a call, such as why a page came back empty, it arrives as `notes` in the JSON or as `Note:` lines after the page.
-- **Render JavaScript** with `render: true` (3 credits). A plain fetch costs 1 credit, screenshots, PDFs and `actions` use a full browser (8 credits), and `mode: "auto"` escalates from fetch to browser and bills only the rung that worked ([price table](https://docs.spicrawl.com/credits)). You never pick the rendering yourself; Spicrawl chooses the cheapest that can do what the request asks.
+- **Render JavaScript** with `render: true` (3 credits). A plain fetch costs 1 credit, screenshots, PDFs and `actions` use a full browser (8 credits), and `spicrawl_scrape` runs `mode: "auto"` by default: it escalates from fetch to JavaScript rendering to a full browser and bills only the rung that worked ([price table](https://docs.spicrawl.com/credits)), so a bot check that stops a plain fetch is cleared without you asking. Setting `render`, `stealth`, a `body`, a `session_id` or a POST/PUT/PATCH/DELETE `method` turns auto off; leave `render` unset unless you know the page needs it. Spicrawl chooses the cheapest rung that can do what the request asks.
 - **Extract structured data** with a CSS/XPath selector map (`extract`) or from the JSON-LD, OpenGraph, Twitter Card and microdata a page publishes (`autoparse`). A trailing `[]` on a selector returns every match as an array, e.g. `{"titles": ".titleline > a[]"}`; without it only the first match is returned.
 - **Drive the page** before capture with 8 typed browser actions: `click`, `fill`, `wait_for`, `wait_for_navigation`, `scroll` (including infinite scroll), `select`, `evaluate` and `screenshot`.
 - **Return screenshots and PDFs the model can see**: screenshots arrive as MCP image blocks (up to 5 MB of base64 each) and printed pages as `application/pdf` resource blocks (up to 10 MB).
@@ -61,14 +61,14 @@ Both transports serve the same `spicrawl_*` tools (see [Tools](#tools)): 28 with
 - **Scrape docs into a RAG knowledge base.** Read documentation pages as clean Markdown with `spicrawl_scrape` (`main_content_only` is on by default for Markdown), or queue up to 10,000 URLs in one `spicrawl_batch_submit` job. Spicrawl returns the Markdown; chunking and embedding are yours. See [the knowledge-base recipe](https://docs.spicrawl.com/use-cases/ai-knowledge-base).
 - **Monitor prices.** Pull a product's title, price and availability with an `extract` selector map or `autoparse`, and set `cache: false` for a fresh reading. A plain-fetch check costs 1 credit, a rendered one 3. Run it on your own schedule. See [price monitoring](https://docs.spicrawl.com/use-cases/price-monitoring).
 - **Extract job postings.** Collect listings from job boards, including infinite-scroll pages (`render: true` with a `scroll` action), as structured fields. See [job postings](https://docs.spicrawl.com/use-cases/job-postings).
-- **Read JavaScript-heavy pages.** When a plain fetch returns an empty shell, call `spicrawl_scrape` with `render: true` (3 credits) so the page builds itself first.
+- **Read JavaScript-heavy pages.** When a plain fetch returns an empty shell, `spicrawl_scrape` already escalates to JavaScript rendering by default (`mode: "auto"`); set `render: true` (3 credits) only to force it.
 
 Check each site's terms and `robots.txt` before you scrape it.
 
 ## Which tool to use
 
 - If you need one page's content or data now, use `spicrawl_scrape`.
-- If the page is blank or a skeleton without JavaScript, call `spicrawl_scrape` again with `render: true`.
+- If the page is blank or a skeleton without JavaScript, call `spicrawl_scrape` again with `render: true` (a forced render, which turns the default `mode: "auto"` off).
 - If you know the page's structure, use `extract` with CSS selectors; if you don't, try `autoparse`.
 - If you have more than about 20 URLs, use `spicrawl_batch_submit`, then `spicrawl_batch_status` and `spicrawl_batch_results`.
 - If you discover URLs as you go, submit with `open: true`, append with `spicrawl_batch_add_items` and finish with `spicrawl_batch_close`.

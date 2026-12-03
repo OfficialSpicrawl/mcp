@@ -3,6 +3,12 @@
 All notable changes to `@spicrawl/mcp` are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.5.0 — Scrape escalates by default — 2026-12-03
+
+- **Changed:** `spicrawl_scrape` sends `mode=auto` when you set no `mode`, `render`, `stealth`, `body`, `session_id` or POST/PUT/PATCH/DELETE `method` (and no `screenshot`). It tries a plain fetch, then JavaScript rendering, then a full browser, and bills only the step that returned the page, so a bot check that stops a plain fetch no longer fails the call. Your own choices are sent exactly as given; `render: false` forces a plain fetch.
+- **Changed:** `render` no longer defaults to `false` in the input schema, so an explicit `false` can be told apart from an unset one.
+- **Changed:** the tool description says why `render` should be left unset, and not to scrape Spicrawl's own API URLs.
+
 ## 0.4.3 — Raw JSON page — 2026-11-28
 
 - **Fixed:** a raw scrape reply that is JSON (a request body to a JSON API) is returned as the page content instead of being read as the API envelope, which failed output validation.
