@@ -13,10 +13,10 @@ const ScrapeInput = {
   url: z.string().url().describe("The absolute URL to retrieve."),
   render: z
     .boolean()
-    .default(false)
+    .optional()
     .describe(
-      "Render with a real browser (executes JavaScript). Use for single-page apps or pages whose content is painted client-side. Costs more than the default fetch tier. " +
-        "A plain fetch that gets only a near-empty script page (a bot challenge) fails with ERR::UPSTREAM::CHALLENGE and bills nothing; retry with `render: true` or your own `proxy`.",
+      "Force JavaScript rendering (`js_render`). Leave it unset: without it the call runs `mode=auto`, which tries a plain fetch, then JavaScript rendering, then a full browser, and bills only the step that returned the page. " +
+        "Set `true` only when you already know the page needs rendering; it turns `mode=auto` off, so a bot check on that rendering is not escalated. `false` forces a plain fetch with no escalation.",
     ),
   format: z
     .enum(["markdown", "text", "html", "json", "pdf"])
@@ -109,7 +109,7 @@ const ScrapeInput = {
       "Before capture, scroll to the bottom up to this many times, stopping once the page stops growing: loads infinite-scroll feeds, search results and timelines. Needs full-browser rendering and costs as such (like `actions`). Default 0 (off); typical value 3-10.",
     ),
   // --- The rest of POST /v1/scrape, under the API's own names (passed through).
-  mode: z.enum(["auto"]).optional().describe("Routing mode. `auto` lets the platform escalate fetch -> browser as needed, billing only the rung that worked."),
+  mode: z.enum(["auto"]).optional().describe("Routing mode. `auto` is the default when you set none of `render`, `stealth`, `body`, `session_id` or a non-read `method`: the platform escalates fetch -> JavaScript rendering -> full browser as needed, billing only the rung that worked. Cannot be combined with `render` or `stealth`."),
   stealth: z.boolean().optional().describe(COMING_SOON + "Stealth mode: render in a full browser hardened against bot detection. Default false."),
   method: z
     .string()
@@ -232,6 +232,10 @@ server.registerTool(
     description:
       "Retrieve a web page and return its content as markdown (default), text, HTML, a JSON envelope, or a printed PDF. " +
       "Handles the fetch vs. browser decision, charset decoding, and PDF-to-text for you. " +
+      "By default it runs `mode=auto`: a plain fetch first, then JavaScript rendering, then a full browser when the site blocks the request or returns an empty script page, billing only the step that returned the page. " +
+      "Sites often block a plain fetch or a forced `render`, so leave `render` unset; set `render: true` only when you know the page needs JavaScript (it turns auto off). " +
+      "A `body`, a `session_id`, `stealth`, `render` or a POST/PUT/PATCH/DELETE `method` also turns auto off. " +
+      "Do not scrape Spicrawl's own API (for example /v1/jobs/search) with this tool: use the dedicated tool for that API where this server offers one. " +
       `Optionally extract structured data with CSS selectors (\`extract\`) or \`autoparse\`${aiExtractNote}, ` +
       "return discovered `links`, take a `screenshot`, or scope the DOM with `include_tags`/`exclude_tags`. " +
       "Each successful call is billed in credits (a failure costs 0). " +
@@ -263,6 +267,13 @@ server.registerTool(
     const params: Record<string, unknown> = { url: input.url, response_format: format };
     // A screenshot needs a browser, so it turns rendering on rather than failing with INCOMPATIBLE_FLAGS.
     if (input.render || input.screenshot) params.js_render = true;
+    // Default to mode=auto: a hand-picked plain fetch or js_render gets blocked by bot checks that the
+    // escalating ladder clears, and auto bills only the rung that served. The API refuses mode=auto with
+    // js_render/stealth; a body is a plain fetch, a session keeps its own rendering and a write method is
+    // not escalated, so any of those (or an explicit render:false) keeps the caller's choice.
+    const readOnly = !input.method || ["GET", "HEAD", "OPTIONS"].includes(input.method.toUpperCase());
+    if (input.mode === undefined && input.render === undefined && !input.screenshot && !input.stealth &&
+        input.body === undefined && !input.session_id && readOnly) params.mode = "auto";
     if (input.main_content_only !== undefined) params.main_content_only = input.main_content_only;
     if (input.include_tags?.length) params.include_tags = input.include_tags;
     if (input.exclude_tags?.length) params.exclude_tags = input.exclude_tags;
