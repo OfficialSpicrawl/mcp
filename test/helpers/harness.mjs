@@ -271,6 +271,8 @@ export async function startFakeApi() {
     keyRoute: "ok",
     /** The partner account behind PARTNER_KEY (see partnerState). */
     partner: partnerState(),
+    /** Monitor review routes: the latest-changes rows, the change events (newest first) per known monitor id (any other id is a 404), and a problem a route answers with instead. */
+    monitorReview: { latest: [], changes: { mon_1: [] }, latestProblem: null, reviewProblem: null },
     /** Every request received: { method, path, auth, body }. */
     requests: [],
     url: "",
@@ -347,6 +349,28 @@ export async function startFakeApi() {
       if (sub === "test" && req.method === "POST") return json(202, { delivery_id: "del_1" });
       if (sub === "rotate-secret" && req.method === "POST") return json(200, { ...WEBHOOK, secret_version: 2, secret: WEBHOOK_SECRET });
       if (sub === "deliveries" && req.method === "GET") return json(200, { data: [{ id: "del_1", event: "ping", status: "delivered", attempts: 1 }] });
+    }
+    if (req.method === "GET" && p === "/v1/monitors/latest-changes") {
+      const mr = api.monitorReview;
+      if (mr.latestProblem) return problem(mr.latestProblem.status, mr.latestProblem);
+      const want = url.searchParams.get("reviewed");
+      const rows = want === null ? mr.latest : mr.latest.filter((r) => (r.reviewed_at !== null) === (want === "true"));
+      return json(200, { data: rows }, { "Cache-Control": "no-store" });
+    }
+    let rm;
+    if ((rm = /^\/v1\/monitors\/([^/]+)\/changes\/([^/]+)\/review$/.exec(p)) && (req.method === "POST" || req.method === "DELETE")) {
+      const mr = api.monitorReview;
+      if (mr.reviewProblem) return problem(mr.reviewProblem.status, mr.reviewProblem);
+      const [, monitorId, eventId] = rm.map(decodeURIComponent);
+      return json(200, { monitor_id: monitorId, event_id: eventId, reviewed_at: req.method === "POST" ? "2026-12-07T10:00:00Z" : null });
+    }
+    let cm;
+    if ((cm = /^\/v1\/monitors\/([^/]+)\/changes$/.exec(p)) && req.method === "GET") {
+      const events = api.monitorReview.changes[decodeURIComponent(cm[1])];
+      if (!events) return problem(404, { status: 404, title: "Not found", code: "ERR::REQUEST::NOT_FOUND", detail: "No such monitor.", retryable: false });
+      const limit = Number(url.searchParams.get("limit") ?? 20);
+      const data = events.slice(0, limit);
+      return json(200, events.length > data.length ? { data, next_cursor: "cur2" } : { data });
     }
     let mm;
     if ((mm = /^\/v1\/monitors(?:\/([^/]+)(?:\/(check|changes|pages))?)?$/.exec(p))) {

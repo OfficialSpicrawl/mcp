@@ -4,6 +4,7 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import Ajv from "ajv";
 import {
   MONITORS_KEY,
   SCOPED_KEY,
@@ -29,6 +30,7 @@ const WEBHOOK_TOOLS = [
 const MONITOR_TOOLS = [
   "spicrawl_monitors_list", "spicrawl_monitor_get", "spicrawl_monitor_create", "spicrawl_monitor_update",
   "spicrawl_monitor_delete", "spicrawl_monitor_check", "spicrawl_monitor_changes", "spicrawl_monitor_pages",
+  "spicrawl_monitors_latest_changes", "spicrawl_monitor_review",
 ];
 
 let api;
@@ -83,7 +85,7 @@ describe("which tools each key scope is offered", () => {
   });
 
   test("both scopes add both groups", async () => {
-    assert.equal((await names(clients.both)).length, 30 + 16);
+    assert.equal((await names(clients.both)).length, 30 + 18);
   });
 
   test("a scope-gated tool is refused on a key without the scope, without reaching the API", async () => {
@@ -251,5 +253,223 @@ describe("monitor tools: request shape", () => {
   test("check returns the outcome", async () => {
     const { res } = await call("spicrawl_monitor_check", { monitor_id: "mon_1" });
     assert.equal(res.structuredContent.outcome, "unchanged");
+  });
+});
+
+describe("monitor review tools", () => {
+  const LATEST = [
+    { monitor_id: "mon_a", event_id: "ev_a", detected_at: "2026-12-06T08:00:00Z", reviewed_at: null },
+    { monitor_id: "mon_1", event_id: "ev_1", detected_at: "2026-12-06T09:00:00Z", reviewed_at: "2026-12-06T10:00:00Z" },
+    { monitor_id: "mon_z", event_id: "ev_z", detected_at: "2026-12-06T07:00:00Z", reviewed_at: null },
+  ];
+  const ajv = new Ajv({ strict: false, allErrors: true });
+  const schemaOf = async (name) => (await clients.both.listTools()).tools.find((t) => t.name === name).outputSchema;
+  const assertValid = async (name, value) => {
+    const validate = ajv.compile(await schemaOf(name));
+    assert.ok(validate(value), `${name}: ${ajv.errorsText(validate.errors)}`);
+  };
+  const failing = (args, client = clients.both) =>
+    client.callTool({ name: "spicrawl_monitor_review", arguments: args }).catch((e) => ({ isError: true, e }));
+  const reviewReqs = (reqs) => reqs.filter((r) => r.path.endsWith("/review"));
+
+  before(() => {
+    api.monitorReview.latest = LATEST;
+    api.monitorReview.changes = {
+      mon_1: [{ id: "ev_1", detected_at: "2026-12-06T09:00:00Z" }, { id: "ev_0", detected_at: "2026-12-05T09:00:00Z" }],
+      mon_z: [{ id: "ev_z", detected_at: "2026-12-06T07:00:00Z" }],
+      mon_none: [],
+      "a/b": [{ id: "ev_ab" }],
+    };
+  });
+  after(() => {
+    api.monitorReview = { latest: [], changes: { mon_1: [] }, latestProblem: null, reviewProblem: null };
+  });
+
+  test("both tools are offered to a monitors key with their titles and hints", async () => {
+    const tools = (await clients.monitors.listTools()).tools;
+    const latest = tools.find((t) => t.name === "spicrawl_monitors_latest_changes");
+    const review = tools.find((t) => t.name === "spicrawl_monitor_review");
+    assert.equal(latest.title, "Latest change of every monitor");
+    assert.equal(review.title, "Mark a monitor change reviewed");
+    assert.deepEqual(latest.annotations, { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
+    assert.deepEqual(review.annotations, { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
+    assert.deepEqual(review.inputSchema.required, ["monitor_id"]);
+  });
+
+  test("latest changes without unreviewed_only asks for every row", async () => {
+    const { res, reqs } = await call("spicrawl_monitors_latest_changes", {});
+    assert.ok(!res.isError, JSON.stringify(res.content));
+    assert.deepEqual(reqs.map((r) => [r.method, r.path, r.query]), [["GET", "/v1/monitors/latest-changes", ""]]);
+    assert.deepEqual(res.structuredContent.data, LATEST);
+  });
+
+  test("unreviewed_only: false is the same as omitting it", async () => {
+    const { reqs } = await call("spicrawl_monitors_latest_changes", { unreviewed_only: false });
+    assert.deepEqual(reqs.map((r) => [r.path, r.query]), [["/v1/monitors/latest-changes", ""]]);
+  });
+
+  test("unreviewed_only: true sends reviewed=false and returns only unreviewed rows", async () => {
+    const { res, reqs } = await call("spicrawl_monitors_latest_changes", { unreviewed_only: true });
+    assert.deepEqual(reqs.map((r) => [r.method, r.path, r.query]), [["GET", "/v1/monitors/latest-changes", "?reviewed=false"]]);
+    assert.deepEqual(res.structuredContent.data.map((r) => r.event_id), ["ev_a", "ev_z"]);
+  });
+
+  test("latest changes: a non-boolean unreviewed_only is refused without a request", async () => {
+    const before = api.requests.length;
+    const res = await clients.both.callTool({ name: "spicrawl_monitors_latest_changes", arguments: { unreviewed_only: "yes" } }).catch((e) => ({ isError: true, e }));
+    assert.equal(res.isError, true);
+    assert.equal(api.requests.slice(before).filter((r) => r.path.startsWith("/v1/monitors")).length, 0);
+  });
+
+  test("an explicit event is POSTed without a latest-changes lookup", async () => {
+    const { res, reqs } = await call("spicrawl_monitor_review", { monitor_id: "mon_1", event_id: "ev_9" });
+    assert.ok(!res.isError, JSON.stringify(res.content));
+    assert.deepEqual(reqs.map((r) => [r.method, r.path, r.body]), [["POST", "/v1/monitors/mon_1/changes/ev_9/review", undefined]]);
+    assert.deepEqual(res.structuredContent, { monitor_id: "mon_1", event_id: "ev_9", reviewed_at: "2026-12-07T10:00:00Z" });
+  });
+
+  test("reviewed: true is a POST too", async () => {
+    const { reqs } = await call("spicrawl_monitor_review", { monitor_id: "mon_1", event_id: "ev_9", reviewed: true });
+    assert.deepEqual(reqs.map((r) => r.method), ["POST"]);
+  });
+
+  test("reviewed: false sends DELETE and returns reviewed_at null", async () => {
+    const { res, reqs } = await call("spicrawl_monitor_review", { monitor_id: "mon_1", event_id: "ev_9", reviewed: false });
+    assert.deepEqual(reqs.map((r) => [r.method, r.path]), [["DELETE", "/v1/monitors/mon_1/changes/ev_9/review"]]);
+    assert.equal(res.structuredContent.reviewed_at, null);
+  });
+
+  test("ids with a slash are percent-encoded in the review path", async () => {
+    const { reqs } = await call("spicrawl_monitor_review", { monitor_id: "a/b", event_id: "c/d" });
+    assert.deepEqual(reqs.map((r) => r.path), ["/v1/monitors/a%2Fb/changes/c%2Fd/review"]);
+  });
+
+  test("without event_id it reads the newest change with one GET limit=1 and POSTs data[0].id", async () => {
+    const { res, reqs } = await call("spicrawl_monitor_review", { monitor_id: "mon_1" });
+    assert.ok(!res.isError, JSON.stringify(res.content));
+    assert.deepEqual(reqs.map((r) => [r.method, r.path, r.query]), [
+      ["GET", "/v1/monitors/mon_1/changes", "?limit=1"],
+      ["POST", "/v1/monitors/mon_1/changes/ev_1/review", ""],
+    ]);
+    assert.equal(res.structuredContent.event_id, "ev_1");
+  });
+
+  test("without event_id and reviewed: false, the newest change is DELETEd", async () => {
+    const { reqs } = await call("spicrawl_monitor_review", { monitor_id: "mon_z", reviewed: false });
+    assert.deepEqual(reqs.map((r) => [r.method, r.path]), [
+      ["GET", "/v1/monitors/mon_z/changes"],
+      ["DELETE", "/v1/monitors/mon_z/changes/ev_z/review"],
+    ]);
+  });
+
+  test("the monitor id is percent-encoded in the lookup path too", async () => {
+    const { reqs } = await call("spicrawl_monitor_review", { monitor_id: "a/b" });
+    assert.deepEqual(reqs.map((r) => r.path), ["/v1/monitors/a%2Fb/changes", "/v1/monitors/a%2Fb/changes/ev_ab/review"]);
+  });
+
+  test("a monitor with no change yet is a tool error and nothing is POSTed", async () => {
+    const { res, reqs } = await call("spicrawl_monitor_review", { monitor_id: "mon_none" });
+    assert.equal(res.isError, true);
+    assert.equal(res.content[0].text, "This monitor has no change yet, so there is nothing to review.");
+    assert.deepEqual(reqs.map((r) => r.method), ["GET"]);
+  });
+
+  test("an unknown monitor surfaces the API's 404 and nothing is POSTed", async () => {
+    const { res, reqs } = await call("spicrawl_monitor_review", { monitor_id: "mon_missing" });
+    assert.equal(res.isError, true);
+    assert.match(res.content[0].text, /ERR::REQUEST::NOT_FOUND: No such monitor\./);
+    assert.deepEqual(reqs.map((r) => r.method), ["GET"]);
+  });
+
+  test("a first row without an id counts as no change", async () => {
+    api.monitorReview.changes.mon_bad = [{ id: null }];
+    const { res, reqs } = await call("spicrawl_monitor_review", { monitor_id: "mon_bad" });
+    assert.equal(res.isError, true);
+    assert.match(res.content[0].text, /no change yet/);
+    assert.deepEqual(reviewReqs(reqs), []);
+  });
+
+  test("a failing latest-changes is surfaced by the list tool too", async () => {
+    api.monitorReview.latestProblem = { status: 400, title: "Invalid parameter", code: "ERR::REQUEST::INVALID_PARAMETER", detail: "`reviewed` must be true or false.", retryable: false };
+    try {
+      const { res } = await call("spicrawl_monitors_latest_changes", { unreviewed_only: true });
+      assert.equal(res.isError, true);
+      assert.match(res.content[0].text, /`reviewed` must be true or false\./);
+    } finally {
+      api.monitorReview.latestProblem = null;
+    }
+  });
+
+  for (const [status, code, detail] of [
+    [404, "ERR::REQUEST::NOT_FOUND", "No monitor with that id, or the change is not one of its events."],
+    [400, "ERR::REQUEST::INVALID_PARAMETER", "event_id must be a ULID or UUID."],
+    [401, "ERR::AUTH::INVALID_KEY", "That API key is not recognised."],
+  ]) {
+    test(`a ${status} problem from the review route is a tool error with its detail`, async () => {
+      api.monitorReview.reviewProblem = { status, title: "x", code, detail, retryable: false };
+      try {
+        for (const reviewed of [true, false]) {
+          const { res, reqs } = await call("spicrawl_monitor_review", { monitor_id: "mon_1", event_id: "ev_1", reviewed });
+          assert.equal(res.isError, true);
+          assert.ok(res.content[0].text.includes(`${code}: ${detail}`), res.content[0].text);
+          assert.equal(res.structuredContent, undefined);
+          assert.equal(reviewReqs(reqs).length, 1);
+        }
+      } finally {
+        api.monitorReview.reviewProblem = null;
+      }
+    });
+  }
+
+  for (const [why, args] of [
+    ["missing monitor_id", { event_id: "ev_1" }],
+    ["empty monitor_id", { monitor_id: "" }],
+    ["numeric monitor_id", { monitor_id: 7 }],
+    ["monitor_id over 64 characters", { monitor_id: "m".repeat(65) }],
+    ["empty event_id", { monitor_id: "mon_1", event_id: "" }],
+    ["numeric event_id", { monitor_id: "mon_1", event_id: 1 }],
+    ["string reviewed", { monitor_id: "mon_1", event_id: "ev_1", reviewed: "false" }],
+  ]) {
+    test(`review refuses ${why} without a request`, async () => {
+      const before = api.requests.length;
+      const res = await failing(args);
+      assert.equal(res.isError, true);
+      assert.equal(api.requests.slice(before).filter((r) => r.path.startsWith("/v1/monitors")).length, 0);
+    });
+  }
+
+  test("the review tools are not offered to a key without the monitors scope", async () => {
+    const n = await names(clients.webhooks);
+    assert.ok(!n.includes("spicrawl_monitor_review"));
+    assert.ok(!n.includes("spicrawl_monitors_latest_changes"));
+    const before = api.requests.length;
+    const res = await failing({ monitor_id: "mon_1", event_id: "ev_1" }, clients.webhooks);
+    assert.equal(res.isError, true);
+    assert.equal(reviewReqs(api.requests.slice(before)).length, 0);
+  });
+
+  test("structured output validates against both output schemas, reviewed_at null included", async () => {
+    const { res: latest } = await call("spicrawl_monitors_latest_changes", {});
+    await assertValid("spicrawl_monitors_latest_changes", latest.structuredContent);
+    assert.ok(latest.structuredContent.data.some((r) => r.reviewed_at === null));
+    const { res: undo } = await call("spicrawl_monitor_review", { monitor_id: "mon_1", event_id: "ev_1", reviewed: false });
+    await assertValid("spicrawl_monitor_review", undo.structuredContent);
+    const { res: done } = await call("spicrawl_monitor_review", { monitor_id: "mon_1", event_id: "ev_1" });
+    await assertValid("spicrawl_monitor_review", done.structuredContent);
+  });
+
+  test("the output schemas reject a wrong type and accept unknown fields", async () => {
+    const latest = await schemaOf("spicrawl_monitors_latest_changes");
+    const review = await schemaOf("spicrawl_monitor_review");
+    assert.equal(ajv.validate(latest, { data: [{ monitor_id: "m", reviewed_at: 5 }] }), false);
+    assert.equal(ajv.validate(review, { monitor_id: "m", event_id: "e", reviewed_at: false }), false);
+    assert.equal(ajv.validate(review, { monitor_id: "m", event_id: "e", reviewed_at: null, future: 1 }), true);
+  });
+
+  test("the change history schema carries reviewed_at, string or null", async () => {
+    const changes = await schemaOf("spicrawl_monitor_changes");
+    assert.ok(JSON.stringify(changes).includes("reviewed_at"));
+    assert.equal(ajv.validate(changes, { data: [{ id: "e1", reviewed_at: null }, { id: "e2", reviewed_at: "2026-12-07T10:00:00Z" }] }), true);
+    assert.equal(ajv.validate(changes, { data: [{ id: "e1", reviewed_at: 1 }] }), false);
   });
 });

@@ -42,7 +42,7 @@ To let Claude, Cursor or another AI agent scrape websites, connect the Spicrawl 
 
 4. Ask your agent: *"Use Spicrawl to read https://example.com/pricing as markdown and list each plan with its price."* It calls `spicrawl_scrape` and gets the page back as Markdown.
 
-Both transports serve the same `spicrawl_*` tools (see [Tools](#tools)): 28 with a standard key, and 16 more with the `webhooks` and `monitors` scopes. Every call runs under your key with the same scopes, limits and credits as a direct API call. A partner key, which a platform that resells Spicrawl holds, is offered the [partner tools](#partner-tools) instead.
+Both transports serve the same `spicrawl_*` tools (see [Tools](#tools)): 28 with a standard key, and 18 more with the `webhooks` and `monitors` scopes. Every call runs under your key with the same scopes, limits and credits as a direct API call. A partner key, which a platform that resells Spicrawl holds, is offered the [partner tools](#partner-tools) instead.
 
 ## What it does
 
@@ -191,6 +191,8 @@ Offered to a key with the `monitors` scope. A monitor watches one page (`scope` 
 | `spicrawl_monitor_check` | Check now, fetching the page fresh. Spends credits. | `monitor_id` | no |
 | `spicrawl_monitor_changes` | Confirmed changes, newest first, with diffs (or a digest for a site run). | `monitor_id`, `limit` | no |
 | `spicrawl_monitor_pages` | The pages a site monitor tracks. | `monitor_id`, `limit`, `cursor` | no |
+| `spicrawl_monitors_latest_changes` | Each monitor's latest change with `reviewed_at`; `unreviewed_only` lists what still needs a look. | `unreviewed_only` | no |
+| `spicrawl_monitor_review` | Mark a change reviewed (or not, with `reviewed: false`). Defaults to the monitor's newest change. | `monitor_id`, `event_id`, `reviewed` | no |
 
 The webhook and monitor tools are not in the keyless tool list or the server card, because they depend on the key's scopes.
 

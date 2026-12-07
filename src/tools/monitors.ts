@@ -103,10 +103,31 @@ const CHANGE_OUT = loose({
     removed: z.array(z.string()).nullish(),
   }).nullish().describe("Site changes only: the digest of one run."),
   notified_at: z.string().nullish().describe("When the webhook delivery was queued, or null when no endpoint was subscribed."),
+  reviewed_at: z.string().nullish().describe("When someone in your organization marked this change reviewed, or null while it is not."),
 });
 
 const CHANGES_OUT = loose({
   data: z.array(CHANGE_OUT).nullish().describe("Confirmed changes, newest first. The first check's baseline is not listed."),
+});
+
+const LATEST_CHANGES_OUT = loose({
+  data: z
+    .array(
+      loose({
+        monitor_id: z.string().nullish(),
+        event_id: z.string().nullish().describe("The change event; pass it to spicrawl_monitor_review."),
+        detected_at: z.string().nullish(),
+        reviewed_at: z.string().nullish().describe("Null while the change is not reviewed."),
+      }),
+    )
+    .nullish()
+    .describe("Each monitor's most recent change, one row per monitor that has one."),
+});
+
+const REVIEW_OUT = loose({
+  monitor_id: z.string().nullish(),
+  event_id: z.string().nullish(),
+  reviewed_at: z.string().nullish().describe("When the change was marked reviewed, or null after reviewed: false."),
 });
 
 const PAGES_OUT = loose({
@@ -312,5 +333,52 @@ export const registerMonitorTools: RegisterTools = (server, client) => {
       const qs = q.toString();
       return run(() => client.request("GET", monitorPath(monitor_id, qs ? `/pages?${qs}` : "/pages")));
     },
+  );
+
+  server.registerTool(
+    "spicrawl_monitors_latest_changes",
+    {
+      title: "Latest change of every monitor",
+      description:
+        "Each monitor's most recent confirmed change, with its `event_id`, `detected_at` and `reviewed_at` (null while not reviewed). " +
+        "Set `unreviewed_only` to list only the changes nobody in your organization has marked reviewed yet. Use it to find what still " +
+        "needs a look, then spicrawl_monitor_changes for the diff and spicrawl_monitor_review to mark it seen. Read-only.",
+      inputSchema: {
+        unreviewed_only: z.boolean().optional().describe("true returns only changes not yet reviewed. Default false: every monitor's latest change."),
+      },
+      outputSchema: LATEST_CHANGES_OUT,
+      annotations: READ,
+    },
+    async ({ unreviewed_only }) =>
+      run(() => client.request("GET", unreviewed_only ? "/v1/monitors/latest-changes?reviewed=false" : "/v1/monitors/latest-changes")),
+  );
+
+  server.registerTool(
+    "spicrawl_monitor_review",
+    {
+      title: "Mark a monitor change reviewed",
+      description:
+        "Mark one change of a monitor reviewed, or put it back to not reviewed with `reviewed: false`. Without `event_id` it acts on the " +
+        "monitor's latest change and fails if the monitor has none yet. The state belongs to the organization, not to one key: everyone " +
+        "with a key sees the same. Reviewing twice keeps the first `reviewed_at`. Costs no credits. Idempotent.",
+      inputSchema: {
+        monitor_id: monitorId,
+        event_id: z.string().min(1).max(64).optional().describe("The change to mark, from spicrawl_monitor_changes or spicrawl_monitors_latest_changes. Default: the monitor's latest change."),
+        reviewed: z.boolean().optional().describe("true (default) marks the change reviewed; false clears the mark."),
+      },
+      outputSchema: REVIEW_OUT,
+      annotations: WRITE_IDEMPOTENT,
+    },
+    async ({ monitor_id, event_id, reviewed }) =>
+      run(async () => {
+        let id = event_id;
+        if (id === undefined) {
+          const res = (await client.request("GET", monitorPath(monitor_id, "/changes?limit=1"))) as { data?: Obj[] } | null;
+          const found = res?.data?.[0]?.id;
+          if (typeof found !== "string" || found === "") throw new Error("This monitor has no change yet, so there is nothing to review.");
+          id = found;
+        }
+        return client.request(reviewed === false ? "DELETE" : "POST", monitorPath(monitor_id, `/changes/${encodeURIComponent(id)}/review`));
+      }),
   );
 };
