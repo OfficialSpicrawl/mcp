@@ -3,7 +3,7 @@
 All notable changes to `@spicrawl/mcp` are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.6.0 — Monitor review — 2026-12-07
 
 - **Added:** `spicrawl_monitors_latest_changes` lists each monitor's latest change with `reviewed_at`; `unreviewed_only` returns only changes nobody has reviewed.
 - **Added:** `spicrawl_monitor_review` marks a monitor change reviewed, or not reviewed with `reviewed: false`. It acts on the monitor's latest change when you give no `event_id`. The state is shared by the whole organization.
