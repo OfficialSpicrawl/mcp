@@ -3,6 +3,12 @@
 All notable changes to `@spicrawl/mcp` are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.6.0 — Monitor review — 2026-12-07
+
+- **Added:** `spicrawl_monitors_latest_changes` lists each monitor's latest change with `reviewed_at`; `unreviewed_only` returns only changes nobody has reviewed.
+- **Added:** `spicrawl_monitor_review` marks a monitor change reviewed, or not reviewed with `reviewed: false`. It acts on the monitor's latest change when you give no `event_id`. The state is shared by the whole organization.
+- **Added:** change rows from `spicrawl_monitor_changes` include `reviewed_at`.
+
 ## 0.5.1 — Job search — 2026-12-03
 
 - **Added:** `spicrawl_jobs_search` searches Spicrawl's index of open job postings (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee, Breezy, Pinpoint, Personio, Workday, Y Combinator, Wellfound, TechTree and Reddit hiring posts) by title, location, remote, visa sponsorship, skills, seniority and salary. Up to 50 postings per call, with a cursor for more. 2 credits per call. It is offered to every standard key.

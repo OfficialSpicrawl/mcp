@@ -101,6 +101,8 @@ const MONITOR_TOOLS = {
   spicrawl_monitor_check: ["Check a monitor now", false, false, true],
   spicrawl_monitor_changes: ["Monitor change history", true, false, false],
   spicrawl_monitor_pages: ["Pages of a site monitor", true, false, false],
+  spicrawl_monitors_latest_changes: ["Latest change of every monitor", true, false, false],
+  spicrawl_monitor_review: ["Mark a monitor change reviewed", false, false, false],
 };
 
 // The partner profile (a partner key): the partner tools and the three docs tools. Same
@@ -413,7 +415,7 @@ describe("webhook and monitor tool annotations (key with both scopes)", () => {
 
   test("idempotentHint: reads and updates are idempotent; creates, tests, checks and rotations are not", () => {
     const idem = Object.fromEntries(scoped().map((t) => [t.name, t.annotations.idempotentHint]));
-    const yes = ["spicrawl_webhooks_list", "spicrawl_webhook_get", "spicrawl_webhook_update", "spicrawl_webhook_deliveries", "spicrawl_monitors_list", "spicrawl_monitor_get", "spicrawl_monitor_update", "spicrawl_monitor_changes", "spicrawl_monitor_pages"];
+    const yes = ["spicrawl_webhooks_list", "spicrawl_webhook_get", "spicrawl_webhook_update", "spicrawl_webhook_deliveries", "spicrawl_monitors_list", "spicrawl_monitor_get", "spicrawl_monitor_update", "spicrawl_monitor_changes", "spicrawl_monitor_pages", "spicrawl_monitors_latest_changes", "spicrawl_monitor_review"];
     for (const name of Object.keys(SCOPED)) assert.equal(idem[name], yes.includes(name), name);
   });
 
