@@ -8,7 +8,7 @@ type Obj = Record<string, unknown>;
 
 const webhookPath = (id: string, rest = "") => `/v1/webhooks/${encodeURIComponent(id)}${rest}`;
 
-const EVENTS = ["batch.completed", "batch.failed", "monitor.changed", "monitor.failed"] as const;
+const EVENTS = ["batch.completed", "batch.failed", "monitor.changed", "monitor.failed", "crawl.started", "crawl.page", "crawl.completed", "crawl.failed"] as const;
 const FORMATS = ["json", "slack", "discord"] as const;
 
 const webhookId = z.string().min(1).max(64).describe("The endpoint's id, as returned by spicrawl_webhook_create or spicrawl_webhooks_list.");
@@ -21,7 +21,7 @@ const endpointName = z.string().max(100).describe("A label for your records, at 
 const events = z
   .array(z.enum(EVENTS))
   .min(1)
-  .describe("The events to send: batch.completed, batch.failed, monitor.changed, monitor.failed. A ping is always sent by spicrawl_webhook_test.");
+  .describe("The events to send: batch.completed, batch.failed, monitor.changed, monitor.failed, crawl.started, crawl.page (one per finished crawl page), crawl.completed, crawl.failed. A ping is always sent by spicrawl_webhook_test.");
 const format = z
   .enum(FORMATS)
   .describe("json (default): the signed JSON document. slack or discord: a one-line summary for a Slack or Discord incoming-webhook URL.");
@@ -57,7 +57,7 @@ const WEBHOOKS_LIST_OUT = loose({
 
 const DELIVERY_OUT = loose({
   id: z.string().nullish().describe("The delivery id, also sent as X-ILayer-Delivery."),
-  event_type: z.string().nullish().describe("batch.completed, batch.failed, monitor.changed, monitor.failed or ping."),
+  event_type: z.string().nullish().describe("batch.completed, batch.failed, monitor.changed, monitor.failed, crawl.started, crawl.page, crawl.completed, crawl.failed or ping."),
   event_id: z.string().nullish().describe("Id of the batch job or monitor event the delivery is about."),
   status: z.string().nullish().describe("pending, delivering, delivered, failed (will be retried), or dead (given up)."),
   attempt: z.number().nullish().describe("Attempts made so far."),
@@ -120,7 +120,7 @@ export const registerWebhookTools: RegisterTools = (server, client) => {
       title: "Create a webhook endpoint",
       description:
         "Register an HTTPS URL that receives signed notifications: batch jobs (`batch.completed`, `batch.failed`) and monitors " +
-        "(`monitor.changed`, `monitor.failed`). The notification says what happened and the caller fetches anything else. Defaults to " +
+        "(`monitor.changed`, `monitor.failed`), and crawls (`crawl.started`, `crawl.page` per finished page, `crawl.completed`, `crawl.failed`). The notification says what happened and the caller fetches anything else. Defaults to " +
         "the two batch events in `json` format; use `slack` or `discord` to post a one-line summary to an incoming-webhook URL. " +
         "The result includes `secret`, the signing secret. It is shown only in this result and never again, so tell the person to " +
         "store it now; `spicrawl_webhook_rotate_secret` issues a new one if it is lost. At most 20 endpoints per organization. " +

@@ -8,6 +8,7 @@ import type { ToolProfile } from "./profile.js";
 import { registerPartnerTools } from "./tools/partner.js";
 import { registerScrapeTools } from "./tools/scrape.js";
 import { registerBatchTools } from "./tools/batch.js";
+import { registerCrawlTools } from "./tools/crawl.js";
 import { registerSessionsTools } from "./tools/sessions.js";
 import { registerUsageTools } from "./tools/usage.js";
 import { registerRequestsTools } from "./tools/requests.js";
@@ -227,6 +228,7 @@ export function buildServer(client: ILayerClient, options: ServerOptions = {}): 
           registerBrandTools,
           registerJobsTools,
           registerBatchTools,
+          registerCrawlTools,
           registerSessionsTools,
           registerUsageTools,
           registerRequestsTools,
