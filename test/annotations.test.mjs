@@ -45,6 +45,16 @@ const TOOLS = {
   // A one-way state change, but nothing is lost: the job completes normally.
   spicrawl_batch_close: ["Close an open batch job", false, false, false],
 
+  // Map fetches a public site's sitemaps and start page (billed); reads only.
+  spicrawl_map: ["Map a site's URLs", true, false, true],
+  // Starts a background crawl that fetches arbitrary public pages.
+  spicrawl_crawl_start: ["Start a site crawl", false, false, true],
+  spicrawl_crawl_status: ["Check a crawl's status", true, false, false],
+  spicrawl_crawl_pages: ["Read a crawl's pages", true, false, false],
+  // Queued pages never run: cancellation.
+  spicrawl_crawl_cancel: ["Cancel a crawl", false, true, false],
+  spicrawl_crawls_list: ["List recent crawls", true, false, false],
+
   // Creates a record in the caller's own account.
   spicrawl_session_create: ["Create a browsing session", false, false, false],
   spicrawl_session_list: ["List sessions", true, false, false],
@@ -187,8 +197,8 @@ function descriptions(schema, out = []) {
 const hints = (t) => [t.title, t.annotations.readOnlyHint, t.annotations.destructiveHint, t.annotations.openWorldHint];
 
 describe("tool annotations and titles", () => {
-  test("the table lists exactly the 30 registered tools", () => {
-    assert.equal(Object.keys(TOOLS).length, 30);
+  test("the table lists exactly the 36 registered tools", () => {
+    assert.equal(Object.keys(TOOLS).length, 36);
     assert.deepEqual(tools.map((t) => t.name).sort(), Object.keys(TOOLS).sort());
   });
 
@@ -221,7 +231,7 @@ describe("tool annotations and titles", () => {
 
   test("the destructive tools are the ones that cancel, purge or delete", () => {
     const destructive = tools.filter((t) => t.annotations.destructiveHint).map((t) => t.name).sort();
-    assert.deepEqual(destructive, ["spicrawl_batch_cancel", "spicrawl_session_delete", "spicrawl_session_release"]);
+    assert.deepEqual(destructive, ["spicrawl_batch_cancel", "spicrawl_crawl_cancel", "spicrawl_session_delete", "spicrawl_session_release"]);
   });
 });
 
@@ -390,8 +400,8 @@ describe("partner profile tool annotations", () => {
     assert.deepEqual(destructive, ["spicrawl_partner_give_credits", "spicrawl_partner_tier_delete", "spicrawl_partner_user_suspend"]);
   });
 
-  test("the standard listing keeps exactly its 30 tools, and no partner tool is in it", () => {
-    assert.equal(tools.length, 30);
+  test("the standard listing keeps exactly its 36 tools, and no partner tool is in it", () => {
+    assert.equal(tools.length, 36);
     assert.deepEqual(tools.filter((t) => t.name.startsWith("spicrawl_partner_")), []);
   });
 });
@@ -400,8 +410,8 @@ describe("webhook and monitor tool annotations (key with both scopes)", () => {
   const SCOPED = { ...WEBHOOK_TOOLS, ...MONITOR_TOOLS };
   const scoped = () => scopedTools.filter((t) => t.name in SCOPED);
 
-  test("a key with both scopes is offered the 30 standard tools plus every webhook and monitor tool", () => {
-    assert.equal(scopedTools.length, 30 + Object.keys(SCOPED).length);
+  test("a key with both scopes is offered the 36 standard tools plus every webhook and monitor tool", () => {
+    assert.equal(scopedTools.length, 36 + Object.keys(SCOPED).length);
     assert.deepEqual(scoped().map((t) => t.name).sort(), Object.keys(SCOPED).sort());
   });
 

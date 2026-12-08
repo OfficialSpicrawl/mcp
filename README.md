@@ -79,7 +79,7 @@ Check each site's terms and `robots.txt` before you scrape it.
 
 ## Tools
 
-28 tools, grouped by task. A key with the `webhooks` scope is also offered the [webhook tools](#webhooks), and a key with the `monitors` scope the [monitor tools](#monitors). A partner key is offered the [partner tools](#partner-tools) and the docs tools instead. Tools reject unknown arguments, so a misspelt field fails with an error naming it instead of being silently dropped. Every tool sets a `title` and explicit `readOnlyHint`, `destructiveHint` and `openWorldHint` annotations, so a client knows which calls to confirm: `spicrawl_scrape` is not read-only (its `method` and `actions` can submit forms), and `spicrawl_batch_cancel`, `spicrawl_session_release` and `spicrawl_session_delete` are destructive. Every tool also declares an `outputSchema` and returns matching `structuredContent` beside the same text it always returned, so a client can read fields (`credits`, `status`, `next_cursor`, ...) without parsing text. The schemas list what an agent can rely on and stay open: fields the API adds later pass through, and statuses and tiers are plain strings. A tool that returns a document or a JSON array (`spicrawl_docs_read`, `spicrawl_batch_task_content`) puts it under `content` in `structuredContent`. Full argument reference: [docs.spicrawl.com/agents/mcp](https://docs.spicrawl.com/agents/mcp#tools).
+36 tools, grouped by task. A key with the `webhooks` scope is also offered the [webhook tools](#webhooks), and a key with the `monitors` scope the [monitor tools](#monitors). A partner key is offered the [partner tools](#partner-tools) and the docs tools instead. Tools reject unknown arguments, so a misspelt field fails with an error naming it instead of being silently dropped. Every tool sets a `title` and explicit `readOnlyHint`, `destructiveHint` and `openWorldHint` annotations, so a client knows which calls to confirm: `spicrawl_scrape` is not read-only (its `method` and `actions` can submit forms), and `spicrawl_batch_cancel`, `spicrawl_crawl_cancel`, `spicrawl_session_release` and `spicrawl_session_delete` are destructive. Every tool also declares an `outputSchema` and returns matching `structuredContent` beside the same text it always returned, so a client can read fields (`credits`, `status`, `next_cursor`, ...) without parsing text. The schemas list what an agent can rely on and stay open: fields the API adds later pass through, and statuses and tiers are plain strings. A tool that returns a document or a JSON array (`spicrawl_docs_read`, `spicrawl_batch_task_content`) puts it under `content` in `structuredContent`. Full argument reference: [docs.spicrawl.com/agents/mcp](https://docs.spicrawl.com/agents/mcp#tools).
 
 ### Scrape a website to Markdown
 
@@ -114,6 +114,19 @@ To call a site's JSON API or submit a POST form, set `method` to POST, PUT, PATC
 | `spicrawl_batch_retry` | Re-queue every failed item. | `job_id` |
 | `spicrawl_batch_add_items` | Append URLs to a job submitted with `open: true`. | `job_id`, `urls` or `items` |
 | `spicrawl_batch_close` | Stop an open job accepting items so it can complete. | `job_id` |
+
+### Map and crawl a whole site
+
+Start with `spicrawl_map` to see a site's URLs, then crawl with a small `limit` and a `max_credits` cap, poll `spicrawl_crawl_status` until it is `completed`, and page through `spicrawl_crawl_pages`. Page content is kept 72 hours after the crawl finishes. At most 2 crawls run at once.
+
+| Tool | What it does | Key parameters |
+|---|---|---|
+| `spicrawl_map` | List a site's URLs from its sitemaps and start page, without fetching content. Answers at once. | `url`, `limit` (default 1000, max 10000), `include_paths`, `exclude_paths`, `sitemap`, `allow_subdomains`, `render` |
+| `spicrawl_crawl_start` | Crawl a site in the background; returns `id` and `estimate_credits`. | `url`, `limit` (required), `max_depth` (default 3, max 10), `include_paths`, `exclude_paths`, `allow_subdomains`, `sitemap`, `ignore_query_params`, `max_credits`, `format` (adds `json`), `links`, `ai_extract` (`prompt` or `schema`), `main_content_only`, `render`, `mode`, `wait_for`, `timeout` |
+| `spicrawl_crawl_status` | One crawl's status, page counts and credits used. | `crawl_id` |
+| `spicrawl_crawl_pages` | A page of the crawl's pages with their content; works while the crawl runs. Shows each page's `links` and extracted `data` when the crawl asked for them. Long content is cut (`content_truncated`). | `crawl_id`, `status`, `limit` (default 50, max 200), `cursor` |
+| `spicrawl_crawl_cancel` | Stop a running crawl; fetched pages keep their content. | `crawl_id` |
+| `spicrawl_crawls_list` | Your 20 most recent crawls, without pages. | none |
 
 ### Browser sessions
 
@@ -202,7 +215,7 @@ The schemas accept `ai_extract`, `stealth`, `extract_preset`, `premium_proxy`, `
 
 ### Partner tools
 
-For a platform that resells Spicrawl to its own users. A partner has one workspace per user, one balance of credits shared by all of them, and tiers: named sets of limits given to any number of users. These tools run that account. They are offered only to a partner key (a key with the `partner` scope; it cannot scrape). A partner key is offered these 15 tools and the three docs tools, 18 in all, and no scrape, batch, session or browser tool. Any other key gets the 29 standard tools, plus the webhook tools with a `webhooks` scope and the monitor tools with a `monitors` scope. The partner tools are not in the keyless tool list or the server card.
+For a platform that resells Spicrawl to its own users. A partner has one workspace per user, one balance of credits shared by all of them, and tiers: named sets of limits given to any number of users. These tools run that account. They are offered only to a partner key (a key with the `partner` scope; it cannot scrape). A partner key is offered these 15 tools and the three docs tools, 18 in all, and no scrape, batch, session or browser tool. Any other key gets the 36 standard tools, plus the webhook tools with a `webhooks` scope and the monitor tools with a `monitors` scope. The partner tools are not in the keyless tool list or the server card.
 
 **Creating a user is not available here.** The call that creates a user's workspace returns that user's API key in plain text, and that key must not pass through an assistant's transcript. Create users from your own server with `PUT /v1/partner/workspaces/{external_user_id}`, as the [partner API reference](https://docs.spicrawl.com/agents/mcp) describes.
 
@@ -591,7 +604,7 @@ Only with your own proxy. Pass it in `proxy` (an `http://` URL; residential prox
 Get a key at [app.spicrawl.com](https://app.spicrawl.com/signup). Steps for Claude Code, VS Code, Windsurf, Gemini CLI and Codex are under [Set up your MCP client](#set-up-your-mcp-client).
 
 ### Can it crawl a whole website?
-There is no single crawl tool. Scrape a page with `links: true` to get its links, then feed them to an open batch job (`open: true` and `spicrawl_batch_add_items`).
+Yes. Call `spicrawl_map` to list its URLs, then `spicrawl_crawl_start` with a small `limit` and a `max_credits` cap, and read the pages with `spicrawl_crawl_pages`. To scrape only some of the URLs, send the ones you picked to `spicrawl_batch_submit`.
 
 ## Other questions
 

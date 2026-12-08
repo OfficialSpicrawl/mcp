@@ -259,6 +259,17 @@ export const RESULT_LINES = [
     duration_ms: 900, error: { code: "ERR::UPSTREAM::TIMEOUT", retryable: true }, finished_at: "2026-10-01T00:00:03Z" },
 ];
 
+/** A crawl and two of its pages as /v1/crawl reports them. */
+export const CRAWL = {
+  id: "crawl_run", status: "running", url: "https://docs.test/", created_at: "2026-12-07T09:30:00Z", finished_at: null,
+  counts: { discovered: 3, queued: 1, done: 1, failed: 1, duplicate: 0, skipped_robots: 0, out_of_scope: 2, over_budget: 0, cancelled: 0 },
+  truncated: false, credits_used: 2, error: null,
+};
+export const CRAWL_PAGES = [
+  { url: "https://docs.test/", depth: 0, status: "done", reason: null, target_status: 200, credits: 1, content: "# Home", metadata: {}, finished_at: "2026-12-07T09:30:04Z" },
+  { url: "https://docs.test/x", depth: 1, status: "failed", reason: "timeout", target_status: null, credits: 0, metadata: {}, finished_at: "2026-12-07T09:30:05Z" },
+];
+
 /**
  * A node:http server that implements only the routes the tests hit.
  * `mode` switches it between "up", "503" (every request answers 503) and
@@ -383,6 +394,39 @@ export async function startFakeApi() {
       if (sub === "check" && req.method === "POST") return json(200, { outcome: "unchanged", credits: 1 });
       if (sub === "changes" && req.method === "GET") return json(200, { data: [] });
       if (sub === "pages" && req.method === "GET") return json(200, { data: [{ url: "https://example.com/a" }], next_cursor: "cur2" });
+    }
+    // Map and crawl. Ids: crawl_run (running), crawl_none (404), crawl_ended (cancel is a 409), crawl_big (long page content).
+    if (req.method === "POST" && p === "/v1/map") {
+      if (body?.url === "https://bad.test/") return problem(400, { title: "Bad Request", code: "ERR::SECURITY::INVALID_URL", detail: "bad url", retryable: false });
+      if (body?.url === "https://broke.test/") return problem(402, { title: "Payment Required", code: "ERR::BILLING::INSUFFICIENT_CREDITS", detail: "out of credits", retryable: false });
+      return json(200, { url: body.url, links: [{ url: body.url, source: "links" }, { url: body.url + "a", lastmod: "2026-11-01", source: "sitemap" }], total: 2, truncated: false, complete: true, credits_charged: 2 }, { "X-Credits-Charged": "2" });
+    }
+    if (req.method === "POST" && p === "/v1/crawl") {
+      if (body?.url === "https://bad.test/") return problem(400, { title: "Bad Request", code: "ERR::REQUEST::INVALID_PARAMETER", detail: "limit above plan maximum", retryable: false });
+      if (body?.url === "https://broke.test/") return problem(402, { title: "Payment Required", code: "ERR::BILLING::INSUFFICIENT_CREDITS", detail: "out of credits", retryable: false });
+      if (body?.url === "https://busy.test/") return problem(409, { title: "Conflict", code: "ERR::REQUEST::CONFLICT", detail: "2 crawls are already running", retryable: false });
+      return json(202, { id: "crawl_run", status: "running", url: body.url, estimate_credits: body.limit });
+    }
+    if (req.method === "GET" && p === "/v1/crawl") return json(200, { data: [CRAWL] });
+    let crm;
+    if ((crm = /^\/v1\/crawl\/([^/]+)(?:\/(pages|cancel))?$/.exec(p))) {
+      const [, id, sub] = crm;
+      if (id === "crawl_none") return problem(404, { title: "Not found", code: "ERR::REQUEST::NOT_FOUND", detail: "No such crawl.", retryable: false });
+      if (!sub && req.method === "GET") return json(200, { ...CRAWL, id });
+      if (sub === "cancel" && req.method === "POST") {
+        if (id === "crawl_ended") return problem(409, { title: "Conflict", code: "ERR::REQUEST::CONFLICT", detail: "The crawl already ended.", retryable: false });
+        return json(200, { ...CRAWL, id, status: "cancelled" });
+      }
+      if (sub === "pages" && req.method === "GET") {
+        const limit = Number(url.searchParams.get("limit") ?? 50);
+        if (limit > 200) return problem(400, { title: "Bad Request", code: "ERR::REQUEST::INVALID_PARAMETER", detail: "limit is at most 200", retryable: false });
+        if (id === "crawl_rich") return json(200, { data: [{ url: "https://docs.test/", depth: 0, status: "done", credits: 3, content: "{}", links: ["https://docs.test/a"], data: { title: "Home" }, metadata: { content_truncated: true } }], next_cursor: null });
+        if (id === "crawl_big") return json(200, { data: [0, 1, 2].map((i) => ({ url: `https://big.test/${i}`, depth: 1, status: "done", credits: 1, content: "x".repeat(i === 0 ? 50000 : 150000) })), next_cursor: null });
+        const cursor = url.searchParams.get("cursor");
+        const st = url.searchParams.get("status");
+        const data = CRAWL_PAGES.filter((pg) => !st || pg.status === st);
+        return json(200, cursor ? { data: data.slice(1), next_cursor: null } : { data: data.slice(0, 1), next_cursor: "cur2" });
+      }
     }
     if (req.method === "GET" && p === "/v1/requests") {
       return json(200, { requests: [], page: { has_more: false, retention_hours: 24 } });

@@ -3,6 +3,15 @@
 All notable changes to `@spicrawl/mcp` are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.7.0 — Map and crawl — 2026-12-07
+
+- **Added:** `spicrawl_map` lists a site's URLs from its sitemaps and start page, without fetching content, and answers at once. Filter with `include_paths` and `exclude_paths`.
+- **Added:** `spicrawl_crawl_start` crawls a site in the background and keeps each page's content for 72 hours. `limit` is required; set `max_credits` as a hard cap. `spicrawl_crawl_status` polls it, `spicrawl_crawl_pages` reads its pages (with `status`, `limit` and `cursor`), `spicrawl_crawl_cancel` stops it and `spicrawl_crawls_list` shows your 20 most recent crawls.
+- **Added:** long page content from `spicrawl_crawl_pages` is cut to 20,000 characters (`content_truncated`, with the full `content_chars`), and content past a 400,000 character budget per call is left out (`content_omitted`), so a call stays readable.
+- **Added:** `spicrawl_crawl_start` takes `links: true` (each done page carries its absolute `links`), `ai_extract` with exactly one of `prompt` or `schema` (each done page carries the extracted JSON as `data`; costs extra credits per page, like `ai_extract` on a scrape) and `format: "json"`. `spicrawl_crawl_pages` returns `links` and `data`.
+- **Added:** the webhook tools accept the events `crawl.started`, `crawl.page`, `crawl.completed` and `crawl.failed`.
+- Crawl tools need a key with the `batch` scope; `spicrawl_map` needs `scrape`. They are not offered on the ChatGPT endpoint.
+
 ## 0.6.0 — Monitor review — 2026-12-07
 
 - **Added:** `spicrawl_monitors_latest_changes` lists each monitor's latest change with `reviewed_at`; `unreviewed_only` returns only changes nobody has reviewed.
