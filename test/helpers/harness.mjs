@@ -420,7 +420,7 @@ export async function startFakeApi() {
       if (sub === "pages" && req.method === "GET") {
         const limit = Number(url.searchParams.get("limit") ?? 50);
         if (limit > 200) return problem(400, { title: "Bad Request", code: "ERR::REQUEST::INVALID_PARAMETER", detail: "limit is at most 200", retryable: false });
-        if (id === "crawl_rich") return json(200, { data: [{ url: "https://docs.test/", depth: 0, status: "done", credits: 3, content: "{}", links: ["https://docs.test/a"], data: { title: "Home" }, metadata: { content_truncated: true } }], next_cursor: null });
+        if (id === "crawl_rich") return json(200, { data: [{ url: "https://docs.test/", depth: 0, status: "done", credits: 3, content: "{}", links: ["https://docs.test/a"], metadata: { title: "Home", description: "The docs", lang: "en", canonical: "https://docs.test/", content_truncated: true } }], next_cursor: null });
         if (id === "crawl_big") return json(200, { data: [0, 1, 2].map((i) => ({ url: `https://big.test/${i}`, depth: 1, status: "done", credits: 1, content: "x".repeat(i === 0 ? 50000 : 150000) })), next_cursor: null });
         const cursor = url.searchParams.get("cursor");
         const st = url.searchParams.get("status");

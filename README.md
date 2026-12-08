@@ -122,9 +122,9 @@ Start with `spicrawl_map` to see a site's URLs, then crawl with a small `limit` 
 | Tool | What it does | Key parameters |
 |---|---|---|
 | `spicrawl_map` | List a site's URLs from its sitemaps and start page, without fetching content. Answers at once. | `url`, `limit` (default 1000, max 10000), `include_paths`, `exclude_paths`, `sitemap`, `allow_subdomains`, `render` |
-| `spicrawl_crawl_start` | Crawl a site in the background; returns `id` and `estimate_credits`. | `url`, `limit` (required), `max_depth` (default 3, max 10), `include_paths`, `exclude_paths`, `allow_subdomains`, `sitemap`, `ignore_query_params`, `max_credits`, `format` (adds `json`), `links`, `ai_extract` (`prompt` or `schema`), `main_content_only`, `render`, `mode`, `wait_for`, `timeout` |
+| `spicrawl_crawl_start` | Crawl a site in the background; returns `id` and `estimate_credits`. | `url`, `limit` (required), `max_depth` (default 3, max 10), `include_paths`, `exclude_paths`, `allow_subdomains`, `sitemap`, `ignore_query_params`, `max_credits`, `format` (adds `json`), `links`, `main_content_only`, `render`, `mode`, `wait_for`, `timeout` |
 | `spicrawl_crawl_status` | One crawl's status, page counts and credits used. | `crawl_id` |
-| `spicrawl_crawl_pages` | A page of the crawl's pages with their content; works while the crawl runs. Shows each page's `links` and extracted `data` when the crawl asked for them. Long content is cut (`content_truncated`). | `crawl_id`, `status`, `limit` (default 50, max 200), `cursor` |
+| `spicrawl_crawl_pages` | A page of the crawl's pages with their content; works while the crawl runs. Each page has its `metadata` (`title`, `description`, `lang`, `canonical`), and its `links` when the crawl asked for them. Long content is cut (`content_truncated`). | `crawl_id`, `status`, `limit` (default 50, max 200), `cursor` |
 | `spicrawl_crawl_cancel` | Stop a running crawl; fetched pages keep their content. | `crawl_id` |
 | `spicrawl_crawls_list` | Your 20 most recent crawls, without pages. | none |
 

@@ -84,20 +84,16 @@ describe("spicrawl_crawl_start", () => {
     assert.equal(res.structuredContent.estimate_credits, 20);
   });
 
-  test("links, ai_extract and format json go under scrape_options", async () => {
-    for (const ai of [{ prompt: "the title" }, { schema: { type: "object" } }]) {
-      const { req } = await call("spicrawl_crawl_start", { url: "https://docs.test/", limit: 5, format: "json", links: true, ai_extract: ai });
-      assert.deepEqual(req.body.scrape_options, { response_format: "json", links: true, ai_extract: ai });
-    }
+  test("links and format json go under scrape_options", async () => {
+    const { req } = await call("spicrawl_crawl_start", { url: "https://docs.test/", limit: 5, format: "json", links: true });
+    assert.deepEqual(req.body.scrape_options, { response_format: "json", links: true });
   });
 
-  test("ai_extract needs exactly one of prompt and schema, and refuses other keys", async () => {
-    for (const ai of [{}, { prompt: "x", schema: {} }, { query: "x" }]) {
-      const before = api.requests.length;
-      const res = await client.callTool({ name: "spicrawl_crawl_start", arguments: { url: "https://docs.test/", limit: 5, ai_extract: ai } }).catch((e) => ({ isError: true, e }));
-      assert.equal(res.isError, true);
-      assert.equal(api.requests.slice(before).filter((r) => r.path === "/v1/crawl").length, 0);
-    }
+  test("ai_extract is not offered on a crawl", async () => {
+    const before = api.requests.length;
+    const res = await client.callTool({ name: "spicrawl_crawl_start", arguments: { url: "https://docs.test/", limit: 5, ai_extract: { prompt: "x" } } }).catch((e) => ({ isError: true, e }));
+    assert.equal(res.isError, true);
+    assert.equal(api.requests.slice(before).filter((r) => r.path === "/v1/crawl").length, 0);
   });
 
   test("no scrape_options is sent when none are set", async () => {
@@ -215,12 +211,11 @@ describe("spicrawl_crawl_pages", () => {
     assert.equal(c.content_omitted, undefined);
   });
 
-  test("links and data pass through", async () => {
+  test("links and page metadata pass through", async () => {
     const { res } = await call("spicrawl_crawl_pages", { crawl_id: "crawl_rich" });
     const p = res.structuredContent.data[0];
     assert.deepEqual(p.links, ["https://docs.test/a"]);
-    assert.deepEqual(p.data, { title: "Home" });
-    assert.equal(p.metadata.content_truncated, true);
+    assert.deepEqual(p.metadata, { title: "Home", description: "The docs", lang: "en", canonical: "https://docs.test/", content_truncated: true });
   });
 
   test("short content is returned whole and unmarked", async () => {

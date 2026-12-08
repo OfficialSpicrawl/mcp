@@ -153,14 +153,6 @@ export const registerCrawlTools: RegisterTools = (server, client) => {
         max_credits: z.number().int().min(1).optional().describe("Hard cap on credits the crawl may spend (unset: no cap). Set it."),
         format: z.enum(["markdown", "html", "text", "json"]).optional().describe("Content format of every page (`response_format`, default markdown)."),
         links: z.boolean().optional().describe("Also return each done page's links: `links` on the page, absolute URLs."),
-        ai_extract: z
-          .object({
-            prompt: z.string().optional().describe("Describe the data to pull from every page, in plain language."),
-            schema: z.record(z.any()).optional().describe("A JSON schema for the extracted data."),
-          })
-          .strict()
-          .optional()
-          .describe("Model-driven extraction on every page: give exactly one of `prompt` or `schema`. Each done page then has `data` (the extracted JSON). Costs extra credits per page, like `ai_extract` on a scrape; `estimate_credits` does not include it."),
         main_content_only: z.boolean().optional().describe("Strip each page to its main article."),
         render: z.boolean().optional().describe("Render each page in a browser (`js_render`, default false; 3 credits a page instead of 1)."),
         mode: z.string().optional().describe("Same as `mode` on spicrawl_scrape."),
@@ -175,12 +167,11 @@ export const registerCrawlTools: RegisterTools = (server, client) => {
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
-    async ({ format, links, ai_extract, main_content_only, render, mode, wait_for, timeout, ...rest }) => {
+    async ({ format, links, main_content_only, render, mode, wait_for, timeout, ...rest }) => {
       const body: Record<string, unknown> = { ...rest };
       const opts: Record<string, unknown> = {};
       if (format !== undefined) opts.response_format = format;
       if (links !== undefined) opts.links = links;
-      if (ai_extract !== undefined) opts.ai_extract = ai_extract;
       if (main_content_only !== undefined) opts.main_content_only = main_content_only;
       if (render !== undefined) opts.js_render = render;
       if (mode !== undefined) opts.mode = mode;
@@ -188,9 +179,6 @@ export const registerCrawlTools: RegisterTools = (server, client) => {
       if (timeout !== undefined) opts.timeout = timeout;
       if (Object.keys(opts).length) body.scrape_options = opts;
       return run(async () => {
-        if (ai_extract && (ai_extract.prompt === undefined) === (ai_extract.schema === undefined)) {
-          throw new Error("ai_extract takes exactly one of `prompt` or `schema`.");
-        }
         return client.request("POST", "/v1/crawl", body);
       }, undefined, API_ARG_NAMES);
     },
@@ -219,7 +207,7 @@ export const registerCrawlTools: RegisterTools = (server, client) => {
       title: "Read a crawl's pages",
       description:
         "Return a page of a crawl's pages in discovery order: `{ data: [{ url, depth, status, reason, target_status, credits, content, metadata, finished_at }], next_cursor }`. " +
-        "`content` is present only on `done` pages and only for 72 hours after the crawl finishes. A crawl started with `links` also has `links` (absolute URLs) on each done page, and one started with `ai_extract` has `data` (the extracted JSON). Pass `next_cursor` back as `cursor` until it is null. " +
+        "`content` is present only on `done` pages and only for 72 hours after the crawl finishes. Each page has its `metadata` (`title`, `description`, `lang`, `canonical`). A crawl started with `links` also has `links` (absolute URLs) on each done page. Pass `next_cursor` back as `cursor` until it is null. " +
         "Use `status: \"done\"` to skip failures. A long page's content is cut (`content_truncated`, with the full `content_chars`) and, once a result page's size budget is spent, " +
         "left out (`content_omitted`): use a smaller `limit`, or read that URL with `spicrawl_scrape`. Works while the crawl runs.",
       inputSchema: {
@@ -243,8 +231,7 @@ export const registerCrawlTools: RegisterTools = (server, client) => {
               content_omitted: z.boolean().optional().describe("No content was included because this result page's size budget was spent."),
               content_chars: count("Full length of the content in characters, when truncated or omitted."),
               links: z.array(z.string()).optional().describe("Absolute URLs found on the page; only when the crawl was started with `links`."),
-              data: z.unknown().optional().describe("The extracted JSON; only when the crawl was started with `ai_extract`."),
-              metadata: z.record(z.unknown()).optional().describe("Page metadata such as its title. `content_truncated` is true when the API capped the content at 1 MiB."),
+              metadata: z.record(z.unknown()).optional().describe("Page metadata: `title`, `description`, `lang` and `canonical` when the page has them. `content_truncated` is true when the API capped the content at 1 MiB."),
               finished_at: z.string().nullish(),
             }),
           )
