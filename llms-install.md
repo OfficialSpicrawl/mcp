@@ -71,8 +71,9 @@ Both options serve the same tools and run under the same key, limits and credits
 - Leave `autoApprove` empty at first. `spicrawl_scrape` is not read-only: its `method`, `body` and `actions`
   arguments can submit forms or click on the target site, so set them only when the user asks.
 - `spicrawl_batch_cancel`, `spicrawl_crawl_cancel`, `spicrawl_session_release` and `spicrawl_session_delete` are destructive.
-- Add `"render": true` to `spicrawl_scrape` for pages that need JavaScript. Spicrawl picks the
-  rendering for each request; there is nothing to choose.
+- Leave `render` out of `spicrawl_scrape`, including for pages that need JavaScript. Spicrawl climbs
+  from a plain fetch to JavaScript rendering to a full browser by itself; `"render": true` only forces
+  JavaScript rendering at a higher price (3 credits).
 
 ## Troubleshooting
 
