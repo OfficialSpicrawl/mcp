@@ -31,7 +31,7 @@ const confirmChecks = z
   .min(1)
   .max(10)
   .describe("A change must be seen on this many checks in a row before it is reported. 1 reports the first change.");
-const jsRender = z.boolean().describe("Render the page in a browser before reading it. Costs more credits (3 for a rendered check, not 1).");
+const jsRender = z.boolean().describe("Render the page in a browser before reading it. A rendered check costs 1 credit (10 on a residential exit).");
 const webhookEndpointId = z
   .string()
   .min(1)
@@ -198,8 +198,8 @@ export const registerMonitorTools: RegisterTools = (server, client) => {
       description:
         "Start watching a page (`scope` `page`, the default) or every page reachable from the URL on its exact host (`scope` `site`, which " +
         "needs `max_pages`). The first successful check records a baseline and reports no change; later changes are reported once " +
-        "`confirm_checks` checks agree. Each check costs what the scrape that fetched it costs: 1 credit for a plain fetch, more with " +
-        "`js_render`. A site run also costs a scrape per page fetched; a page skipped by its sitemap date costs nothing. Changes go to " +
+        "`confirm_checks` checks agree. Each check costs what the scrape that fetched it costs: 1 credit for a plain fetch or with " +
+        "`js_render` (10 on a residential exit). A site run also costs a scrape per page fetched; a page skipped by its sitemap date costs nothing. Changes go to " +
         "`webhook_endpoint_id` as monitor.changed. Checks bill the key that created the monitor, so that key must stay valid. The number " +
         "of monitors and the shortest interval depend on the plan. Not idempotent: each call makes another monitor. Ask the person " +
         "before creating one that will run often.",

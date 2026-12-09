@@ -47,7 +47,7 @@ Both transports serve the same `spicrawl_*` tools (see [Tools](#tools)): 28 with
 ## What it does
 
 - **Scrape any URL to Markdown**, text, HTML, a JSON envelope or a printed PDF with one tool, `spicrawl_scrape`. Markdown is the default and strips the page to its main content. `format: "json"` returns that main content as Markdown in `content`, plus `sections` (`{level, heading, text}` split on headings); use `format: "html"` for the raw document. When the API has advice on a call, such as why a page came back empty, it arrives as `notes` in the JSON or as `Note:` lines after the page.
-- **Render JavaScript** with `render: true` (3 credits). A plain fetch costs 1 credit, screenshots, PDFs and `actions` use a full browser (8 credits), and `spicrawl_scrape` runs `mode: "auto"` by default: it escalates from fetch to JavaScript rendering to a full browser and bills only the rung that worked ([price table](https://docs.spicrawl.com/credits)), so a bot check that stops a plain fetch is cleared without you asking. Setting `render`, `stealth`, a `body`, a `session_id` or a POST/PUT/PATCH/DELETE `method` turns auto off; leave `render` unset unless you know the page needs it. Spicrawl chooses the cheapest rung that can do what the request asks.
+- **Render JavaScript** without asking: `spicrawl_scrape` runs `mode: "auto"` by default. It starts with a plain fetch, then JavaScript rendering, then a full browser, climbing only when the previous step was blocked or empty, and bills only the step that returned the page (fetch 1 credit, JavaScript 1, full browser 2; failures cost 0; [price table](https://docs.spicrawl.com/credits)). Auto only climbs when the plain fetch is blocked or an empty script shell: a page that returns some content but builds the rest with scripts needs `render: true` (1 credit), as does `wait_for`. `render: false` forces a plain fetch. Setting `render`, `stealth`, a `body`, a `session_id` or a POST/PUT/PATCH/DELETE `method` runs as you set it, without auto. Spicrawl chooses the cheapest rung that can do what the request asks.
 - **Extract structured data** with a CSS/XPath selector map (`extract`) or from the JSON-LD, OpenGraph, Twitter Card and microdata a page publishes (`autoparse`). A trailing `[]` on a selector returns every match as an array, e.g. `{"titles": ".titleline > a[]"}`; without it only the first match is returned.
 - **Drive the page** before capture with 8 typed browser actions: `click`, `fill`, `wait_for`, `wait_for_navigation`, `scroll` (including infinite scroll), `select`, `evaluate` and `screenshot`.
 - **Return screenshots and PDFs the model can see**: screenshots arrive as MCP image blocks (up to 5 MB of base64 each) and printed pages as `application/pdf` resource blocks (up to 10 MB).
@@ -60,16 +60,16 @@ Both transports serve the same `spicrawl_*` tools (see [Tools](#tools)): 28 with
 ## Use cases
 
 - **Scrape docs into a RAG knowledge base.** Read documentation pages as clean Markdown with `spicrawl_scrape` (`main_content_only` is on by default for Markdown), or queue up to 10,000 URLs in one `spicrawl_batch_submit` job. Spicrawl returns the Markdown; chunking and embedding are yours. See [the knowledge-base recipe](https://docs.spicrawl.com/use-cases/ai-knowledge-base).
-- **Monitor prices.** Pull a product's title, price and availability with an `extract` selector map or `autoparse`, and set `cache: false` for a fresh reading. A plain-fetch check costs 1 credit, a rendered one 3. Run it on your own schedule. See [price monitoring](https://docs.spicrawl.com/use-cases/price-monitoring).
+- **Monitor prices.** Pull a product's title, price and availability with an `extract` selector map or `autoparse`, and set `cache: false` for a fresh reading. A plain-fetch or rendered check costs 1 credit (10 on a residential exit). Run it on your own schedule. See [price monitoring](https://docs.spicrawl.com/use-cases/price-monitoring).
 - **Extract job postings.** Collect listings from job boards, including infinite-scroll pages (`render: true` with a `scroll` action), as structured fields. See [job postings](https://docs.spicrawl.com/use-cases/job-postings).
-- **Read JavaScript-heavy pages.** When a plain fetch returns an empty shell, `spicrawl_scrape` already escalates to JavaScript rendering by default (`mode: "auto"`); set `render: true` (3 credits) only to force it.
+- **Read JavaScript-heavy pages.** When a plain fetch is blocked or returns an empty shell, `spicrawl_scrape` already climbs to JavaScript rendering by default (`mode: "auto"`). When a page loads part of its content with scripts, set `render: true` (1 credit).
 
 Check each site's terms and `robots.txt` before you scrape it.
 
 ## Which tool to use
 
 - If you need one page's content or data now, use `spicrawl_scrape`.
-- If the page is blank or a skeleton without JavaScript, call `spicrawl_scrape` again with `render: true` (a forced render, which turns the default `mode: "auto"` off).
+- If the page is blank or a skeleton, leave `render` unset: the default `mode: "auto"` climbs to JavaScript rendering by itself. If it returns some content but is missing what scripts build, call again with `render: true` (1 credit).
 - If you know the page's structure, use `extract` with CSS selectors; if you don't, try `autoparse`.
 - If you have more than about 20 URLs, use `spicrawl_batch_submit`, then `spicrawl_batch_status` and `spicrawl_batch_results`.
 - If you discover URLs as you go, submit with `open: true`, append with `spicrawl_batch_add_items` and finish with `spicrawl_batch_close`.
@@ -555,7 +555,7 @@ Installed globally (`npm install -g @spicrawl/mcp`), the command is `spicrawl-mc
 ## FAQ
 
 ### Which MCP server scrapes JavaScript sites?
-The Spicrawl MCP server does. Call `spicrawl_scrape` with `render: true` (3 credits) and the page loads in a browser, runs its scripts and comes back as finished Markdown, text, HTML or JSON. Add `wait_for` with a CSS selector for content that appears late, or set `mode: "auto"` to start with a plain fetch and move up to a stronger rendering only when needed. Spicrawl picks the rendering for each request and bills the tier that served it (`fetch`, `js` or `browser`, reported as `engine` in the JSON result); there is no argument to choose it.
+The Spicrawl MCP server does. Call `spicrawl_scrape` with no rendering options: the default `mode: "auto"` starts with a plain fetch and moves up to JavaScript rendering, then a full browser, only when needed, and the page comes back as finished Markdown, text, HTML or JSON. Set `render: true` (1 credit) when a page loads part of its content with scripts, and add `wait_for` with a CSS selector for content that appears late. Spicrawl picks the rendering for each request and bills the tier that served it (`fetch`, `js` or `browser`, reported as `engine` in the JSON result); there is no argument to choose it.
 
 ### How do I give Claude web access?
 Connect the Spicrawl MCP server to Claude with an API key. In Claude Code:
@@ -568,7 +568,7 @@ claude mcp add --transport http spicrawl https://mcp.spicrawl.com/mcp \
 Claude can then read any URL you give it by calling `spicrawl_scrape`. Spicrawl reads pages by URL; it is not a search engine. For Claude Desktop, see the install answer below.
 
 ### Is there a free tier?
-Yes. During the beta every organization is on one plan of 1,000 credits per month. A plain fetch costs 1 credit, JavaScript rendering 3, and full-browser rendering (screenshots, PDFs, `actions`) 8. Failed requests cost 0, and a cache hit is billed at the same price as the fetch that stored it. When the month's credits run out, calls fail with `ERR::LIMIT::QUOTA_EXCEEDED` until it resets. See [Credits](https://docs.spicrawl.com/credits).
+Yes. During the beta every organization is on one plan of 1,000 credits per month. With the default `mode: "auto"`, a fetch costs 1 credit, JavaScript rendering 1 and a full browser 2; a forced `render: true` costs 1 and full-browser features (screenshots, PDFs, `actions`) 8. Failed requests cost 0, and a cache hit is billed at the same price as the fetch that stored it. When the month's credits run out, calls fail with `ERR::LIMIT::QUOTA_EXCEEDED` until it resets. See [Credits](https://docs.spicrawl.com/credits).
 
 ### Does it handle bot-protected pages?
 Only with your own proxy. Pass it in `proxy` (an `http://` URL; residential proxies work best). When a site answers with a Cloudflare managed challenge, Spicrawl detects it, moves the request to full-browser rendering on the same proxy exit and returns the real page, for 8 credits. If every step is challenged you get `ERR::UPSTREAM::CHALLENGE` and pay 0. Success is likely, not guaranteed, and Spicrawl does not solve CAPTCHAs. On the default shared pool a challenged page returns that error. See [Scrape Cloudflare-protected pages](https://docs.spicrawl.com/guides/cloudflare).
@@ -626,7 +626,7 @@ Use the MCP server when an AI agent should call Spicrawl as tools. Use [`@spicra
 | HTTP `503` with `Retry-After` on connect | The server could not reach the API to check your key. Retry; your key is fine. |
 | `ERR::AUTH::INSUFFICIENT_SCOPE` from a `spicrawl_usage*` tool | Grant the key the `read` scope in the dashboard. |
 | `ERR::LIMIT::QUOTA_EXCEEDED` (HTTP 402) | The monthly credit allowance is used up. Not retryable until it resets. |
-| `ERR::UPSTREAM::CHALLENGE` at 0 credits | A plain fetch got a near-empty, script-driven page (a bot challenge stub), so nothing was billed. Retry with `render: true`, or pass your own `proxy`. `mode: "auto"` escalates past it on its own. |
+| `ERR::UPSTREAM::CHALLENGE` at 0 credits | A plain fetch got a near-empty, script-driven page (a bot challenge stub), so nothing was billed. Retry without `render` (the default `mode: "auto"` climbs past it on its own), or pass your own `proxy`. |
 | "Unknown argument" on `spicrawl_scrape` | Use the tool's names: `render`, not `js_render`; `format`, not `response_format`. |
 | Tools do not appear | Restart the client, and check the config key (`servers` in VS Code, `mcpServers` elsewhere). |
 | `npx` not found (stdio) | Install Node.js 20 or later. |

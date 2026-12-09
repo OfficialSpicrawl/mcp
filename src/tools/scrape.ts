@@ -15,8 +15,8 @@ const ScrapeInput = {
     .boolean()
     .optional()
     .describe(
-      "Force JavaScript rendering (`js_render`). Leave it unset: without it the call runs `mode=auto`, which tries a plain fetch, then JavaScript rendering, then a full browser, and bills only the step that returned the page. " +
-        "Set `true` only when you already know the page needs rendering; it turns `mode=auto` off, so a bot check on that rendering is not escalated. `false` forces a plain fetch with no escalation.",
+      "Leave this out for normal pages and for blocked pages: the platform climbs by itself (`mode=auto`: a plain fetch, then JavaScript rendering, then a full browser, only when the plain fetch is blocked or an empty script shell) and bills only the step that returned the page. " +
+        "Set `true` when a page loads part of its content with scripts, or when you need `wait_for`: it forces JavaScript rendering (1 credit) and does not climb further on a bot check. `false` forces a plain fetch with no escalation.",
     ),
   format: z
     .enum(["markdown", "text", "html", "json", "pdf"])
@@ -109,7 +109,7 @@ const ScrapeInput = {
       "Before capture, scroll to the bottom up to this many times, stopping once the page stops growing: loads infinite-scroll feeds, search results and timelines. Needs full-browser rendering and costs as such (like `actions`). Default 0 (off); typical value 3-10.",
     ),
   // --- The rest of POST /v1/scrape, under the API's own names (passed through).
-  mode: z.enum(["auto"]).optional().describe("Routing mode. `auto` is the default when you set none of `render`, `stealth`, `body`, `session_id` or a non-read `method`: the platform escalates fetch -> JavaScript rendering -> full browser as needed, billing only the rung that worked. Cannot be combined with `render` or `stealth`."),
+  mode: z.enum(["auto"]).optional().describe("Routing mode. `auto` is the default when you set none of `render`, `stealth`, `body`, `session_id` or a non-read `method`: no need to set it. The platform climbs fetch -> JavaScript rendering -> full browser only when the plain fetch is blocked or an empty script shell, billing only the rung that worked (1, 1, 2 credits). A page that returns some content but builds the rest with scripts needs `render: true`. Cannot be combined with `render` or `stealth`."),
   stealth: z.boolean().optional().describe(COMING_SOON + "Stealth mode: render in a full browser hardened against bot detection. Default false."),
   method: z
     .string()
@@ -233,8 +233,8 @@ server.registerTool(
       "Retrieve a web page and return its content as markdown (default), text, HTML, a JSON envelope, or a printed PDF. " +
       "Handles the fetch vs. browser decision, charset decoding, and PDF-to-text for you. " +
       "By default it runs `mode=auto`: a plain fetch first, then JavaScript rendering, then a full browser when the site blocks the request or returns an empty script page, billing only the step that returned the page. " +
-      "Sites often block a plain fetch or a forced `render`, so leave `render` unset; set `render: true` only when you know the page needs JavaScript (it turns auto off). " +
-      "A `body`, a `session_id`, `stealth`, `render` or a POST/PUT/PATCH/DELETE `method` also turns auto off. " +
+      "Leave `render` unset for normal and blocked pages: auto climbs by itself. Set `render: true` (1 credit) when a page loads part of its content with scripts, or when you need `wait_for`; it forces JavaScript rendering with no climbing on a bot check. " +
+      "A `body`, a `session_id`, `stealth`, `render` or a POST/PUT/PATCH/DELETE `method` runs as you set it, without auto. " +
       "Do not scrape Spicrawl's own API (for example /v1/jobs/search) with this tool: use the dedicated tool for that API where this server offers one. " +
       `Optionally extract structured data with CSS selectors (\`extract\`) or \`autoparse\`${aiExtractNote}, ` +
       "return discovered `links`, take a `screenshot`, or scope the DOM with `include_tags`/`exclude_tags`. " +

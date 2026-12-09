@@ -154,7 +154,7 @@ export const registerCrawlTools: RegisterTools = (server, client) => {
         format: z.enum(["markdown", "html", "text", "json"]).optional().describe("Content format of every page (`response_format`, default markdown)."),
         links: z.boolean().optional().describe("Also return each done page's links: `links` on the page, absolute URLs."),
         main_content_only: z.boolean().optional().describe("Strip each page to its main article."),
-        render: z.boolean().optional().describe("Render each page in a browser (`js_render`, default false; 3 credits a page instead of 1)."),
+        render: z.boolean().optional().describe("Render each page in a browser (`js_render`, default false; 1 credit a page, 10 on a residential exit)."),
         mode: z.string().optional().describe("Same as `mode` on spicrawl_scrape."),
         wait_for: z.string().optional().describe("CSS selector to wait for before capturing each page."),
         timeout: z.number().int().min(0).optional().describe("Milliseconds the `wait_for` wait may take (sent as `wait_for_timeout`); not a limit on the whole fetch."),
