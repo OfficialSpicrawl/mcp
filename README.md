@@ -60,7 +60,7 @@ Both transports serve the same `spicrawl_*` tools (see [Tools](#tools)): 28 with
 ## Use cases
 
 - **Scrape docs into a RAG knowledge base.** Read documentation pages as clean Markdown with `spicrawl_scrape` (`main_content_only` is on by default for Markdown), or queue up to 10,000 URLs in one `spicrawl_batch_submit` job. Spicrawl returns the Markdown; chunking and embedding are yours. See [the knowledge-base recipe](https://docs.spicrawl.com/use-cases/ai-knowledge-base).
-- **Monitor prices.** Pull a product's title, price and availability with an `extract` selector map or `autoparse`, and set `cache: false` for a fresh reading. A plain-fetch check costs 1 credit, a rendered one 3. Run it on your own schedule. See [price monitoring](https://docs.spicrawl.com/use-cases/price-monitoring).
+- **Monitor prices.** Pull a product's title, price and availability with an `extract` selector map or `autoparse`, and set `cache: false` for a fresh reading. A plain-fetch or rendered check costs 1 credit (10 on a residential exit). Run it on your own schedule. See [price monitoring](https://docs.spicrawl.com/use-cases/price-monitoring).
 - **Extract job postings.** Collect listings from job boards, including infinite-scroll pages (`render: true` with a `scroll` action), as structured fields. See [job postings](https://docs.spicrawl.com/use-cases/job-postings).
 - **Read JavaScript-heavy pages.** When a plain fetch is blocked or returns an empty shell, `spicrawl_scrape` already climbs to JavaScript rendering by default (`mode: "auto"`). When a page loads part of its content with scripts, set `render: true` (1 credit).
 
