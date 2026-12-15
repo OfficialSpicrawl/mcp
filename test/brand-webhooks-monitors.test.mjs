@@ -68,24 +68,24 @@ describe("which tools each key scope is offered", () => {
   test("no scopes: brand is present, no webhook or monitor tool", async () => {
     const n = await names(clients.plain);
     assert.ok(n.includes("spicrawl_brand"));
-    assert.equal(n.length, 36);
+    assert.equal(n.length, 40);
     for (const t of [...WEBHOOK_TOOLS, ...MONITOR_TOOLS]) assert.ok(!n.includes(t), t);
   });
 
   test("the webhooks scope adds exactly the webhook tools", async () => {
     const n = await names(clients.webhooks);
     assert.deepEqual(n.filter((t) => /webhook|monitor/.test(t)), [...WEBHOOK_TOOLS].sort());
-    assert.equal(n.length, 36 + WEBHOOK_TOOLS.length);
+    assert.equal(n.length, 40 + WEBHOOK_TOOLS.length);
   });
 
   test("the monitors scope adds exactly the monitor tools", async () => {
     const n = await names(clients.monitors);
     assert.deepEqual(n.filter((t) => /webhook|monitor/.test(t)), [...MONITOR_TOOLS].sort());
-    assert.equal(n.length, 36 + MONITOR_TOOLS.length);
+    assert.equal(n.length, 40 + MONITOR_TOOLS.length);
   });
 
   test("both scopes add both groups", async () => {
-    assert.equal((await names(clients.both)).length, 36 + 18);
+    assert.equal((await names(clients.both)).length, 40 + 18);
   });
 
   test("a scope-gated tool is refused on a key without the scope, without reaching the API", async () => {
@@ -99,7 +99,7 @@ describe("which tools each key scope is offered", () => {
     const card = await (await fetch(`${mcp.base}/.well-known/mcp/server-card.json`)).json();
     const keyless = JSON.parse((await rawPost(mcp.mcpURL, { body: TOOLS_LIST_BODY })).text).result.tools;
     assert.deepEqual(keyless, card.tools);
-    assert.equal(card.tools.length, 36);
+    assert.equal(card.tools.length, 40);
     assert.ok(card.tools.some((t) => t.name === "spicrawl_brand"));
     assert.deepEqual(card.tools.filter((t) => /webhook|monitor/.test(t.name)), []);
   });
@@ -139,6 +139,7 @@ describe("webhook tools: request shape", () => {
     ["spicrawl_webhooks_list", {}, "GET", "/v1/webhooks", undefined],
     ["spicrawl_webhook_get", { webhook_id: "wh_1" }, "GET", "/v1/webhooks/wh_1", undefined],
     ["spicrawl_webhook_create", { url: "https://example.com/hook", name: "ops", events: ["monitor.changed"], format: "slack" }, "POST", "/v1/webhooks", { url: "https://example.com/hook", name: "ops", events: ["monitor.changed"], format: "slack" }],
+    ["spicrawl_webhook_create", { url: "https://example.com/hook", name: "audits", events: ["audit.completed", "audit.failed"] }, "POST", "/v1/webhooks", { url: "https://example.com/hook", name: "audits", events: ["audit.completed", "audit.failed"] }],
     ["spicrawl_webhook_update", { webhook_id: "wh_1", enabled: false, name: "z" }, "PATCH", "/v1/webhooks/wh_1", { enabled: false, name: "z" }],
     ["spicrawl_webhook_delete", { webhook_id: "wh_1" }, "DELETE", "/v1/webhooks/wh_1", undefined],
     ["spicrawl_webhook_test", { webhook_id: "wh_1" }, "POST", "/v1/webhooks/wh_1/test", undefined],

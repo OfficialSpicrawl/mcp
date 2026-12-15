@@ -3,6 +3,15 @@
 All notable changes to `@spicrawl/mcp` are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.8.0 — Website audits — 2026-12-15
+
+- **Added:** `spicrawl_audit_start` audits a website and its social profiles in the background. It takes a few minutes and stops after 5 minutes. `spicrawl_audit_get` polls it and returns the report once it is `completed`, `spicrawl_audits_list` lists your audits and `spicrawl_audit_cancel` stops one.
+- Each page an audit fetches is billed as the scrape it is; there is no audit fee, and `estimate_credits` is an upper bound (`max_pages` x 3, or x 8 with `screenshots`). The report has findings with evidence and a count per severity, with no verdict and no score. `coverage` lists what could not be checked, which is not the same as clean.
+- Long page text in a report is cut to 20,000 characters (`content_truncated`, with the full `content_chars`). Screenshots come back as images (the first 5), never as base64 text.
+- **Added:** the webhook tools accept the events `audit.completed` and `audit.failed`.
+- **Added:** the ChatGPT endpoint offers `spicrawl_map`, the audit tools and `spicrawl_audit_cancel` under the `scrape` scope, and the crawl tools, `spicrawl_batch_list` and `spicrawl_batch_cancel` under the `batch` scope. No new consent is needed. There, `spicrawl_crawl_start` takes a `limit` of at most 100 (default 10) and a `max_credits` that defaults to 50, and audits take no screenshots.
+- **Changed:** on the ChatGPT endpoint, `spicrawl_scrape` and `spicrawl_batch_submit` no longer default `render` to `false`. Left unset, Spicrawl picks the rendering itself (a plain fetch, then JavaScript, then a full browser, billing only the step that returned the page); `render: true` forces JavaScript rendering and `render: false` forces a plain fetch.
+
 ## 0.7.0 — Map and crawl — 2026-12-07
 
 - **Added:** `spicrawl_map` lists a site's URLs from its sitemaps and start page, without fetching content, and answers at once. Filter with `include_paths` and `exclude_paths`.
@@ -10,7 +19,7 @@ All notable changes to `@spicrawl/mcp` are documented here. This project follows
 - **Added:** long page content from `spicrawl_crawl_pages` is cut to 20,000 characters (`content_truncated`, with the full `content_chars`), and content past a 400,000 character budget per call is left out (`content_omitted`), so a call stays readable.
 - **Added:** `spicrawl_crawl_start` takes `links: true` (each done page carries its absolute `links`) and `format: "json"`. `spicrawl_crawl_pages` returns `links`, and each page's `metadata` carries its `title`, `description`, `lang` and `canonical`.
 - **Added:** the webhook tools accept the events `crawl.started`, `crawl.page`, `crawl.completed` and `crawl.failed`.
-- Crawl tools need a key with the `batch` scope; `spicrawl_map` needs `scrape`. They are not offered on the ChatGPT endpoint.
+- Crawl tools need a key with the `batch` scope; `spicrawl_map` needs `scrape`. They are not offered on the ChatGPT endpoint (0.8.0 adds them there).
 
 ## 0.6.0 — Monitor review — 2026-12-07
 

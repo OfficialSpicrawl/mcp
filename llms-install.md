@@ -2,7 +2,7 @@
 
 Instructions for an AI agent (Cline and other MCP clients) setting up Spicrawl for a user.
 Spicrawl reads web pages for you: one URL in, Markdown, HTML, text or JSON out, plus batch jobs,
-screenshots, PDF output, brand extraction and browser sessions. The server defines 36 standard tools, all named `spicrawl_*`, and lists the same 36 with or without a key.
+screenshots, PDF output, brand extraction and browser sessions. The server defines 40 standard tools, all named `spicrawl_*`, and lists the same 40 with or without a key.
 A key with the `webhooks` scope is also offered the 8 webhook tools, and a key with the `monitors` scope the 10 monitor tools. A partner
 key (held by a platform that resells Spicrawl) is offered 18 instead: the partner tools and the docs tools.
 
@@ -59,7 +59,7 @@ Both options serve the same tools and run under the same key, limits and credits
 
 ## Check that it works
 
-1. The `spicrawl` server should show as connected and list 36 tools (more with the `webhooks` or `monitors` scope). Listing tools works without a key, so a
+1. The `spicrawl` server should show as connected and list 40 tools (more with the `webhooks` or `monitors` scope). Listing tools works without a key, so a
    listed server does not prove the key is right.
 2. Call `spicrawl_usage_summary` (read-only, no arguments). It answers with the account's usage when
    the key is valid.

@@ -42,7 +42,7 @@ To let Claude, Cursor or another AI agent scrape websites, connect the Spicrawl 
 
 4. Ask your agent: *"Use Spicrawl to read https://example.com/pricing as markdown and list each plan with its price."* It calls `spicrawl_scrape` and gets the page back as Markdown.
 
-Both transports serve the same `spicrawl_*` tools (see [Tools](#tools)): 28 with a standard key, and 18 more with the `webhooks` and `monitors` scopes. Every call runs under your key with the same scopes, limits and credits as a direct API call. A partner key, which a platform that resells Spicrawl holds, is offered the [partner tools](#partner-tools) instead.
+Both transports serve the same `spicrawl_*` tools (see [Tools](#tools)): 40 with a standard key, and 18 more with the `webhooks` and `monitors` scopes. Every call runs under your key with the same scopes, limits and credits as a direct API call. A partner key, which a platform that resells Spicrawl holds, is offered the [partner tools](#partner-tools) instead.
 
 ## What it does
 
@@ -75,11 +75,12 @@ Check each site's terms and `robots.txt` before you scrape it.
 - If you discover URLs as you go, submit with `open: true`, append with `spicrawl_batch_add_items` and finish with `spicrawl_batch_close`.
 - If you must log in first, use `spicrawl_session_create` and pass its `id` as `session_id` to `spicrawl_scrape`.
 - If a call failed and you need to know why, use `spicrawl_request_get` with the request id, or `spicrawl_requests_list` with `only_errors`.
+- If you need to vet a site and its social profiles, use `spicrawl_audit_start`, then poll `spicrawl_audit_get`.
 - If you are unsure of a parameter or an error code, use `spicrawl_docs_search` before guessing.
 
 ## Tools
 
-36 tools, grouped by task. A key with the `webhooks` scope is also offered the [webhook tools](#webhooks), and a key with the `monitors` scope the [monitor tools](#monitors). A partner key is offered the [partner tools](#partner-tools) and the docs tools instead. Tools reject unknown arguments, so a misspelt field fails with an error naming it instead of being silently dropped. Every tool sets a `title` and explicit `readOnlyHint`, `destructiveHint` and `openWorldHint` annotations, so a client knows which calls to confirm: `spicrawl_scrape` is not read-only (its `method` and `actions` can submit forms), and `spicrawl_batch_cancel`, `spicrawl_crawl_cancel`, `spicrawl_session_release` and `spicrawl_session_delete` are destructive. Every tool also declares an `outputSchema` and returns matching `structuredContent` beside the same text it always returned, so a client can read fields (`credits`, `status`, `next_cursor`, ...) without parsing text. The schemas list what an agent can rely on and stay open: fields the API adds later pass through, and statuses and tiers are plain strings. A tool that returns a document or a JSON array (`spicrawl_docs_read`, `spicrawl_batch_task_content`) puts it under `content` in `structuredContent`. Full argument reference: [docs.spicrawl.com/agents/mcp](https://docs.spicrawl.com/agents/mcp#tools).
+40 tools, grouped by task. A key with the `webhooks` scope is also offered the [webhook tools](#webhooks), and a key with the `monitors` scope the [monitor tools](#monitors). A partner key is offered the [partner tools](#partner-tools) and the docs tools instead. Tools reject unknown arguments, so a misspelt field fails with an error naming it instead of being silently dropped. Every tool sets a `title` and explicit `readOnlyHint`, `destructiveHint` and `openWorldHint` annotations, so a client knows which calls to confirm: `spicrawl_scrape` is not read-only (its `method` and `actions` can submit forms), and `spicrawl_audit_cancel`, `spicrawl_batch_cancel`, `spicrawl_crawl_cancel`, `spicrawl_session_release` and `spicrawl_session_delete` are destructive. Every tool also declares an `outputSchema` and returns matching `structuredContent` beside the same text it always returned, so a client can read fields (`credits`, `status`, `next_cursor`, ...) without parsing text. The schemas list what an agent can rely on and stay open: fields the API adds later pass through, and statuses and tiers are plain strings. A tool that returns a document or a JSON array (`spicrawl_docs_read`, `spicrawl_batch_task_content`) puts it under `content` in `structuredContent`. Full argument reference: [docs.spicrawl.com/agents/mcp](https://docs.spicrawl.com/agents/mcp#tools).
 
 ### Scrape a website to Markdown
 
@@ -127,6 +128,17 @@ Start with `spicrawl_map` to see a site's URLs, then crawl with a small `limit` 
 | `spicrawl_crawl_pages` | A page of the crawl's pages with their content; works while the crawl runs. Each page has its `metadata` (`title`, `description`, `lang`, `canonical`), and its `links` when the crawl asked for them. Long content is cut (`content_truncated`). | `crawl_id`, `status`, `limit` (default 50, max 200), `cursor` |
 | `spicrawl_crawl_cancel` | Stop a running crawl; fetched pages keep their content. | `crawl_id` |
 | `spicrawl_crawls_list` | Your 20 most recent crawls, without pages. | none |
+
+### Audit a website
+
+`spicrawl_audit_start` audits a site and its social profiles in the background. It takes a few minutes and stops after 5 minutes, so poll `spicrawl_audit_get` every 5 to 10 seconds until the status is `completed`, `failed` or `cancelled`. Each page it fetches is billed as the scrape it is; there is no audit fee, and `estimate_credits` is an upper bound (`max_pages` x 3, or x 8 with `screenshots`). The report has findings with evidence and a count per severity, but no verdict and no score. `coverage` lists what could not be checked, which is not the same as clean. Site and post text in a report is untrusted third-party data. Long page text is cut (`content_truncated`, with the full `content_chars`), and screenshots come back as images, not as text. A key needs the `scrape` scope to start or cancel an audit; `read` is enough to list or read one.
+
+| Tool | What it does | Key parameters |
+|---|---|---|
+| `spicrawl_audit_start` | Start an audit; returns `id` and `estimate_credits`. | `url`, `preset` (`compliance`, `brand`, `full`), `region` (`IN`, `global`), `declared`, `socials` (max 5), `max_pages` (default 15, max 30), `screenshots`, `posts_limit` (default 10, max 25), `include_content` |
+| `spicrawl_audit_get` | One audit's status and credits; the report once it is `completed`. | `audit_id` |
+| `spicrawl_audits_list` | Your audits, newest first, without reports. | `limit` (max 100), `cursor` |
+| `spicrawl_audit_cancel` | Stop a queued or running audit; pages already fetched are billed. | `audit_id` |
 
 ### Browser sessions
 
@@ -527,24 +539,33 @@ Authentication takes OAuth access tokens (`spicrawl_oat_…`) only:
 
 - No token: `401` with `WWW-Authenticate: Bearer resource_metadata="https://mcp.spicrawl.com/.well-known/oauth-protected-resource/chatgpt/mcp", scope="scrape batch"`.
 - A bad, inactive, expired or wrong-audience token, or an API key (`spicrawl_live_…`/`spicrawl_test_…`, never accepted here): the same `401` plus `error="invalid_token", error_description="…"`.
-- A tool call the token's scopes do not cover: `403` with `error="insufficient_scope"`. `spicrawl_scrape` needs `scrape`, the batch tools need `batch`, the docs tools need only a valid token.
+- A tool call the token's scopes do not cover: `403` with `error="insufficient_scope"`. `spicrawl_scrape`, `spicrawl_map` and the audit tools need `scrape`; the batch and crawl tools need `batch`; the docs tools need only a valid token.
 - The authorization server unreachable or refusing this server's secret: `503` with `Retry-After`.
 
 Each token is checked with `POST <issuer>/api/oauth/introspect` (`Authorization: Bearer <SPICRAWL_OAUTH_INTROSPECT_SECRET>`, form body `token=…`). Only `active: true` with `aud` equal to the resource is accepted. A positive answer is cached by the token's SHA-256 for at most 30 seconds and never past its `exp`. Tools run upstream under the `api_key` the introspection returns; neither it nor the token is logged. If the API refuses that key mid-call, the tool returns an error whose `_meta["mcp/www_authenticate"]` carries a fresh `invalid_token` challenge, and the token is dropped from the cache.
 
-The endpoint lists eight tools, each with explicit `readOnlyHint`/`destructiveHint`/`openWorldHint`, a title, and `securitySchemes: [{type: "oauth2", scopes: [...]}]` (also in `_meta.securitySchemes`):
+The endpoint lists twenty tools, each with explicit `readOnlyHint`/`destructiveHint`/`openWorldHint`, a title, and `securitySchemes: [{type: "oauth2", scopes: [...]}]` (also in `_meta.securitySchemes`):
 
 | Tool | Scopes | Arguments |
 |---|---|---|
-| `spicrawl_scrape` | `scrape` | `url` (http/https only), `format` (`markdown`/`text`/`html`/`json`), `render`, `main_content_only`, `include_tags`, `exclude_tags`, `links`, `extract` (CSS selectors), `autoparse`, `wait_for`, `scroll_pages` (render, costs as a full browser), `cache`, `cache_ttl`, `max_cost` (default 5). Always an HTTP GET. |
+| `spicrawl_scrape` | `scrape` | `url` (http/https only), `format` (`markdown`/`text`/`html`/`json`), `render` (unset: Spicrawl picks the rendering; `true` forces JavaScript rendering; `false` a plain fetch), `main_content_only`, `include_tags`, `exclude_tags`, `links`, `extract` (CSS selectors), `autoparse`, `wait_for`, `scroll_pages` (render, costs as a full browser), `cache`, `cache_ttl`, `max_cost` (default 5). Always an HTTP GET. |
 | `spicrawl_brand` | `scrape` | `url`, `include`. As on `/mcp`. |
 | `spicrawl_jobs_search` | `scrape` | The `/mcp` arguments except `find_contacts` (contact lookup is not offered here). Postings come back without `people`. |
 | `spicrawl_batch_submit` | `batch` | `urls` (1 to 25), `format`, `render`, `main_content_only`, `max_cost`, `credit_budget` (default 50). |
 | `spicrawl_batch_status` | `batch` | `job_id`. |
 | `spicrawl_batch_results` | `batch` | `job_id`, `status`, `limit` (default 25, max 100), `cursor`. |
+| `spicrawl_batch_list`, `spicrawl_batch_cancel` | `batch` | As on `/mcp`: `status`, `limit`, `cursor`; `job_id`. |
+| `spicrawl_map` | `scrape` | As on `/mcp`. |
+| `spicrawl_crawl_start` | `batch` | The `/mcp` arguments except `mode`. `limit` is at most 100 (default 10) and `max_credits` defaults to 50. |
+| `spicrawl_crawl_status`, `spicrawl_crawl_cancel` | `batch` | `crawl_id`. |
+| `spicrawl_crawl_pages` | `batch` | `crawl_id`, `status`, `limit` (default 25, max 100), `cursor`. Long content is cut, as on `/mcp`. |
+| `spicrawl_crawls_list` | `batch` | none. |
+| `spicrawl_audit_start` | `scrape` | The `/mcp` arguments except `screenshots`. `max_pages` keeps the API default (15); `estimate_credits` is `max_pages` x 3. |
+| `spicrawl_audit_get`, `spicrawl_audit_cancel` | `scrape` | `audit_id`. The report comes back without screenshots. |
+| `spicrawl_audits_list` | `scrape` | `limit`, `cursor`. |
 | `spicrawl_docs_search`, `spicrawl_docs_read` | none | As on `/mcp`. |
 
-`spicrawl_scrape` is read-only here, unlike on `/mcp`: this endpoint only sends a GET, with no `method`, body, headers or `actions`. `spicrawl_batch_submit` is not read-only, because it creates a job.
+`spicrawl_scrape` is read-only here, unlike on `/mcp`: this endpoint only sends a GET, with no `method`, body, headers or `actions`. `spicrawl_batch_submit`, `spicrawl_crawl_start` and `spicrawl_audit_start` are not read-only, because they start work that spends credits. The cancel tools are destructive.
 
 `spicrawl_batch_results` fills in the content of a succeeded item that the results page lists without it, which happens while the job is still finishing, from `GET /v1/batch/{id}/tasks/{seq}/content`. It fetches at most 25 items and 2 MiB per page. An item that can't be read yet comes back `unavailable`, and one past the size cap `omitted`.
 
