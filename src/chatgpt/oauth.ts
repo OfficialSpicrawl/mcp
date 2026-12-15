@@ -17,7 +17,7 @@ import { isTruthy } from "../server.js";
 import { KEY_RE } from "../httputil.js";
 
 /** Every scope the surface knows, in the order the challenge lists them. */
-export const SCOPES = ["scrape", "batch"] as const;
+export const SCOPES = ["scrape", "batch", "monitors", "read"] as const;
 export type Scope = (typeof SCOPES)[number];
 
 export const DEFAULT_RESOURCE = "https://mcp.spicrawl.com/chatgpt/mcp";

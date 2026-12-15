@@ -3,6 +3,16 @@
 All notable changes to `@spicrawl/mcp` are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.9.0 — Monitors and usage on the ChatGPT endpoint — 2026-12-15
+
+- **Added:** the ChatGPT endpoint offers the monitor tools (`spicrawl_monitors_list`, `spicrawl_monitor_get`, `spicrawl_monitor_create`, `spicrawl_monitor_update`, `spicrawl_monitor_delete`, `spicrawl_monitor_check`, `spicrawl_monitor_changes`, `spicrawl_monitor_pages`, `spicrawl_monitors_latest_changes`, `spicrawl_monitor_review`) under a new `monitors` permission, and `spicrawl_usage` and `spicrawl_usage_summary` under a new `read` permission. That is 32 tools in all.
+- **Needs approval:** people who connected before need to approve the new permissions the first time they use one of these tools. Tools they already used keep working without it.
+- A monitor keeps checking, and spending credits, until it is paused (`enabled: false`) or deleted. Each check costs what the scrape that fetched it costs. The tool descriptions tell ChatGPT to create a monitor or run a check only when you ask.
+- A monitor created from ChatGPT runs on that connection. If you disconnect Spicrawl from ChatGPT, it stops, and you need to create it again.
+- Monitors on this endpoint take no webhook. Read changes with `spicrawl_monitor_changes` or `spicrawl_monitors_latest_changes`. `max_pages` is at most 100. `spicrawl_usage` groups by day, engine or feature, not by API key or project.
+- Page text and diffs in monitor results are marked as untrusted third-party data.
+- `/mcp` is unchanged.
+
 ## 0.8.0 — Website audits — 2026-12-15
 
 - **Added:** `spicrawl_audit_start` audits a website and its social profiles in the background. It takes a few minutes and stops after 5 minutes. `spicrawl_audit_get` polls it and returns the report once it is `completed`, `spicrawl_audits_list` lists your audits and `spicrawl_audit_cancel` stops one.

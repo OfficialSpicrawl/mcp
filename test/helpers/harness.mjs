@@ -310,6 +310,48 @@ export const AUDIT_FULL = {
     changes: { previous_id: "audit_prev", new: ["C1"], resolved: ["C0"] },
   },
 };
+const RUN_FULL = { checked: 4, skipped: 3, changed: 2, added: 1, removed: 5, credits: 6, truncated: true };
+/** Every documented field of a monitor, a change, a page, a check and a review. */
+export const MONITOR_FULL = {
+  id: "mon_leak", name: "Shop", url: "https://leak.test/", selector: "h1", js_render: true, interval_seconds: 3600, current_interval_seconds: 1800,
+  confirm_checks: 2, webhook_endpoint_id: "wh_secret", enabled: false, disabled_reason: "credits", last_error: "boom",
+  last_checked_at: "2026-12-14T10:00:00Z", latest_event_id: "ev_leak", has_baseline: true, last_changed_at: "2026-12-14T09:00:00Z",
+  next_check_at: "2026-12-15T10:00:00Z", consecutive_failures: 2, created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-02T00:00:00Z",
+  scope: "site", max_pages: 50, include_paths: ["/a"], exclude_paths: ["/b"], max_credits_per_run: 40, pages_tracked: 12, last_run: RUN_FULL,
+};
+export const MONITOR_CHANGE_FULL = {
+  id: "ev_leak", detected_at: "2026-12-14T09:00:00Z", previous_hash: "HASHOLD", new_hash: "HASHNEW", diff: "-a\n+b", notified_at: "2026-12-14T09:01:00Z",
+  reviewed_at: "2026-12-14T11:00:00Z",
+  summary: { counts: RUN_FULL, truncated: true, changed: [{ url: "https://leak.test/a", diff: "-x\n+y" }], added: ["https://leak.test/n"], removed: ["https://leak.test/r"] },
+};
+export const MONITOR_PAGE_FULL = {
+  url: "https://leak.test/a", first_seen_at: "2026-12-01T00:00:00Z", last_seen_at: "2026-12-14T00:00:00Z", last_changed_at: "2026-12-13T00:00:00Z",
+  removed_at: "2026-12-14T01:00:00Z",
+};
+/** Documented usage bodies. Their metric maps are open-ended, so they are not planted (only the objects around them are). */
+export const USAGE_METRICS = { requests: 14, credits: 14000000, engine_ms: 900 };
+export const USAGE_FULL = {
+  period: { start: "2026-12-01", end: "2026-12-15", days: 14, bounds: "[start, end)" }, group_by: "engine",
+  groups: [{ key: "js", label: "JavaScript rendering", metrics: USAGE_METRICS }],
+  totals: USAGE_METRICS, unattributed: { requests: 0 }, usage_as_of: "2026-12-15T00:00:00Z", stale_seconds: 30, warnings: ["w"],
+};
+export const USAGE_SUMMARY_FULL = {
+  period: { start: "2026-12-01", end: "2027-01-01", days: 31, bounds: "[start, end)" }, period_elapsed_days: 14,
+  plan: { code: "pro", name: "Pro", version: 3, subscription_status: "active", period_source: "subscription" },
+  credits: { included_micro: 1000000000, used_micro: 14000000, remaining_micro: 986000000, overage_micro: 0, overage_micro_cents_per_credit: 5, used_basis_points: 140 },
+  allowance: { limit_micro: 1000000000, limit_credits: 1000, limit_source: "override", unlimited: false, used_micro: 15000000, remaining_micro: 985000000,
+    extra_micro: 0, window_start: "2026-12-01T00:00:00Z", resets_at: "2027-01-01T00:00:00Z" },
+  metrics: USAGE_METRICS, unattributed: USAGE_METRICS, usage_as_of: "2026-12-15T00:00:00Z", stale_seconds: 30, warnings: ["w"],
+};
+/** Plants unknown fields at every depth except inside the open-ended metric maps. */
+export function plantUsage(v) {
+  const p = plant(v);
+  const clean = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => !["request_id", "org_id", "trace"].includes(k)));
+  for (const k of ["totals", "unattributed", "metrics"]) if (p[k]) p[k] = clean(p[k]);
+  for (const g of p.groups ?? []) g.metrics = clean(g.metrics);
+  return p;
+}
+
 /** Every documented field of a crawl and a crawl page. */
 export const CRAWL_FULL = {
   id: "crawl_leak", status: "completed", url: "https://docs.test/", truncated: false, credits_used: 3, error: null, estimate_credits: 10,
@@ -345,6 +387,8 @@ export async function startFakeApi() {
     partner: partnerState(),
     /** Monitor review routes: the latest-changes rows, the change events (newest first) per known monitor id (any other id is a 404), and a problem a route answers with instead. */
     monitorReview: { latest: [], changes: { mon_1: [] }, latestProblem: null, reviewProblem: null },
+    /** While true, the monitor list, latest-changes and usage routes answer the fully documented, fully planted bodies below. */
+    leak: false,
     /** Every request received: { method, path, auth, body }. */
     requests: [],
     url: "",
@@ -422,6 +466,20 @@ export async function startFakeApi() {
       if (sub === "rotate-secret" && req.method === "POST") return json(200, { ...WEBHOOK, secret_version: 2, secret: WEBHOOK_SECRET });
       if (sub === "deliveries" && req.method === "GET") return json(200, { data: [{ id: "del_1", event: "ping", status: "delivered", attempts: 1 }] });
     }
+    if (api.leak && req.method === "GET" && p === "/v1/monitors") return json(200, plant({ data: [MONITOR_FULL], limits: { min_interval_seconds: 3600, max_interval_seconds: 2592000, max_monitors: 10, max_pages: 100, plan_min_interval_seconds: { free: 86400, pro: 3600 } } }));
+    if (api.leak && req.method === "GET" && p === "/v1/monitors/latest-changes") {
+      return json(200, plant({ data: [{ monitor_id: "mon_leak", event_id: "ev_leak", detected_at: "2026-12-14T09:00:00Z", reviewed_at: null }] }));
+    }
+    if (api.leak && req.method === "GET" && p === "/v1/usage") return json(200, plantUsage(USAGE_FULL));
+    if (api.leak && req.method === "GET" && p === "/v1/usage/summary") return json(200, plantUsage(USAGE_SUMMARY_FULL));
+    if (req.method === "GET" && p === "/v1/usage") return json(200, { period: { start: "a", end: "b", days: 1, bounds: "[start, end)" }, group_by: url.searchParams.get("group_by") ?? "day", groups: [], totals: {} });
+    if (req.method === "GET" && p === "/v1/usage/summary") return json(200, { period: { start: "a", end: "b", days: 1, bounds: "[start, end)" }, period_elapsed_days: 1, metrics: {} });
+    if (p === "/v1/monitors/mon_leak" && ["GET", "PATCH"].includes(req.method)) return json(200, plant(MONITOR_FULL));
+    if (p === "/v1/monitors" && req.method === "POST" && body?.url === "https://leak.test/") return json(201, plant(MONITOR_FULL));
+    if (p === "/v1/monitors/mon_leak/check" && req.method === "POST") return json(200, plant({ outcome: "changed", event_id: "ev_leak", credits: 6, run: RUN_FULL }));
+    if (p === "/v1/monitors/mon_leak/changes" && req.method === "GET") return json(200, plant({ data: [MONITOR_CHANGE_FULL], next_cursor: "n" }));
+    if (p === "/v1/monitors/mon_leak/pages" && req.method === "GET") return json(200, plant({ data: [MONITOR_PAGE_FULL], next_cursor: "n" }));
+    if (p === "/v1/monitors/mon_leak/changes/ev_leak/review" && req.method === "POST") return json(200, plant({ monitor_id: "mon_leak", event_id: "ev_leak", reviewed_at: "2026-12-15T00:00:00Z" }));
     if (req.method === "GET" && p === "/v1/monitors/latest-changes") {
       const mr = api.monitorReview;
       if (mr.latestProblem) return problem(mr.latestProblem.status, mr.latestProblem);
