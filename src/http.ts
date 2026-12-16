@@ -49,7 +49,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { isInitializeRequest, LATEST_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS } from "@modelcontextprotocol/sdk/types.js";
 import { ILayerClient, USER_AGENT } from "./client.js";
 import { buildServer, isTruthy, SERVER_NAME, SERVER_VERSION } from "./server.js";
-import { apiKeyFromRequest, originAllowed, presentsCredentials, readJSON, rpcError } from "./httputil.js";
+import { apiKeyFromRequest, forwardedFor, originAllowed, presentsCredentials, readJSON, rpcError } from "./httputil.js";
 import { chatgptConfigFromEnv, type ChatgptConfig } from "./chatgpt/oauth.js";
 import { CHATGPT_MCP_PATH, chatgptRoutes } from "./chatgpt/http.js";
 import { buildServerCard } from "./card.js";
@@ -80,11 +80,11 @@ type KeyCheck = { ok: true } | { ok: false; status: 401 | 503; message: string }
 // call, which clients surface as a broken tool rather than a bad credential.
 // GET /v1/requests needs a valid key and no scope, so any non-401 answer below
 // 500 (a 403 on scope included) proves the key authenticated.
-async function checkKey(key: string): Promise<KeyCheck> {
+async function checkKey(key: string, caller?: string): Promise<KeyCheck> {
   let res: Response;
   try {
     res = await fetch(`${BASE_URL}/v1/requests?limit=1`, {
-      headers: { Authorization: `Bearer ${key}`, Accept: "application/json", "User-Agent": USER_AGENT },
+      headers: { Authorization: `Bearer ${key}`, Accept: "application/json", "User-Agent": USER_AGENT, ...(caller ? { "X-Forwarded-For": caller } : {}) },
       signal: AbortSignal.timeout(KEY_CHECK_TIMEOUT_MS),
     });
   } catch (err) {
@@ -235,7 +235,9 @@ async function handleMcp(req: IncomingMessage, res: ServerResponse) {
 
   // Only a new session is checked: an existing one is already bound to this
   // key's hash, and re-asking the API on every call would double its load.
-  const check = await checkKey(key);
+  // The caller is the address that opened the session.
+  const caller = forwardedFor(req, BASE_URL);
+  const check = await checkKey(key, caller);
   if (!check.ok) {
     return check.status === 401
       ? rpcError(res, 401, -32001, check.message, { "WWW-Authenticate": 'Bearer realm="spicrawl-mcp"' })
@@ -243,7 +245,7 @@ async function handleMcp(req: IncomingMessage, res: ServerResponse) {
   }
 
   // Asked once per session. A partner key gets the partner tools and nothing it cannot use.
-  const client = new ILayerClient({ apiKey: key, baseURL: BASE_URL, publicBaseURL: PUBLIC_BASE_URL });
+  const client = new ILayerClient({ apiKey: key, baseURL: BASE_URL, publicBaseURL: PUBLIC_BASE_URL, forwardedFor: caller });
   const info = await keyInfo(client);
   if (!info) log("key info unavailable: this session gets the standard tools");
   const server = buildServer(client, { profile: toolProfile(info), scopes: keyScopes(info) });

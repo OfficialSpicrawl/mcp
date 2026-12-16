@@ -14,7 +14,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { ILayerClient } from "../client.js";
-import { KEY_RE, bearerToken, readJSON, rpcError } from "../httputil.js";
+import { KEY_RE, bearerToken, forwardedFor, readJSON, rpcError } from "../httputil.js";
 import {
   ACCESS_TOKEN_RE,
   Introspector,
@@ -98,7 +98,7 @@ export function chatgptRoutes(config: ChatgptConfig, deps: ChatgptDeps) {
       });
     }
 
-    const client = new ILayerClient({ apiKey: grant.apiKey, baseURL: deps.baseURL, publicBaseURL: deps.publicBaseURL });
+    const client = new ILayerClient({ apiKey: grant.apiKey, baseURL: deps.baseURL, publicBaseURL: deps.publicBaseURL, forwardedFor: forwardedFor(req, deps.baseURL) });
     const server = buildChatgptServer(client, {
       upstreamChallenge: (scopes) =>
         bearerChallenge(config.resource, {

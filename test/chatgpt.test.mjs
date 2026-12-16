@@ -463,6 +463,7 @@ describe("the restricted tool profile", () => {
   test("a scrape is always a GET, with max_cost 5 and nothing else it was not given", async () => {
     await callTool("spicrawl_scrape", { url: "https://raw.test/" });
     const sent = api.requests.findLast((r) => r.path === "/v1/scrape");
+    assert.match(sent.forwardedFor ?? "", /127\.0\.0\.1$/, "the API is told the caller's address");
     assert.equal(sent.auth, `Bearer ${VALID_KEY}`, "upstream runs under the introspected api_key");
     assert.deepEqual(sent.body, { url: "https://raw.test/", method: "GET", response_format: "markdown", max_cost: 5 });
   });

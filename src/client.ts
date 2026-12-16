@@ -158,6 +158,8 @@ export interface ClientConfig {
    * never sent there.
    */
   docsBaseURL?: string;
+  /** X-Forwarded-For for every API call: the hosted server's caller (forwardedFor in httputil.ts). */
+  forwardedFor?: string;
 }
 
 /** Per-call options for {@link ILayerClient.request}. */
@@ -182,6 +184,7 @@ export class ILayerClient {
   /** Public docs base, e.g. https://docs.spicrawl.com; no trailing slash. */
   readonly docsBaseURL: string;
   private readonly timeoutMs: number;
+  private readonly forwardedFor?: string;
   /**
    * Set by the server that registered spicrawl_feedback (registerFeedbackTools). Only then
    * does a failure carry feedbackUrl, so a surface without the tool never tells an agent to call it.
@@ -199,6 +202,7 @@ export class ILayerClient {
     this.apiKey = config.apiKey;
     this.docsBaseURL = (config.docsBaseURL || docsBaseFromEnv()).replace(/\/+$/, "");
     this.timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.forwardedFor = config.forwardedFor;
   }
 
   /** POST /v1/scrape — retrieve, render, and extract one URL. */
@@ -225,6 +229,7 @@ export class ILayerClient {
           Accept: "application/json",
           "User-Agent": USER_AGENT,
           ...(body ? { "Content-Type": "application/json" } : {}),
+          ...(this.forwardedFor ? { "X-Forwarded-For": this.forwardedFor } : {}),
         },
         body: body ? JSON.stringify(body) : undefined,
         signal: controller.signal,

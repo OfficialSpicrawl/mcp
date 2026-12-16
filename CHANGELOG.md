@@ -3,6 +3,10 @@
 All notable changes to `@spicrawl/mcp` are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.9.2 — Caller address on the hosted server — 2026-12-16
+
+- **Fixed:** the hosted server (`/mcp` and `/chatgpt/mcp`) now passes its caller's address to the API in `X-Forwarded-For`. Before, every hosted call was recorded as coming from the server itself. It is sent only when `SPICRAWL_BASE_URL` is a loopback address, never to a remote API. The stdio server is unchanged.
+
 ## 0.9.1 — Cloud browser links — 2026-12-16
 
 - **Fixed:** on the hosted server, `spicrawl_browser_connect_url` and `spicrawl_browser_live_view` returned links on `docs.spicrawl.com`, which answer 404. They now use `api.spicrawl.com`.

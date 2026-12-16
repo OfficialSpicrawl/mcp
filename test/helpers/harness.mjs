@@ -410,7 +410,7 @@ export async function startFakeApi() {
       body = raw;
     }
     const url = new URL(req.url, "http://fake");
-    api.requests.push({ method: req.method, path: url.pathname, query: url.search, auth: req.headers.authorization, body });
+    api.requests.push({ method: req.method, path: url.pathname, query: url.search, auth: req.headers.authorization, forwardedFor: req.headers["x-forwarded-for"], body });
 
     const problem = (status, p) => {
       res.writeHead(status, { "Content-Type": "application/problem+json" });
