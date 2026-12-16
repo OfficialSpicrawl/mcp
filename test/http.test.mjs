@@ -3,6 +3,7 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { forwardedFor } from "../dist/httputil.js";
 import {
   OTHER_VALID_KEY,
   TOOLS_CALL_BODY,
@@ -80,6 +81,29 @@ describe("key validation at session open", () => {
     const sid = await openSession();
     assert.ok(sid);
     assert.equal(await sessionCount(), 1);
+  });
+});
+
+describe("the caller's address", () => {
+  test("the key check and every tool call carry the proxy's X-Forwarded-For plus the peer", async () => {
+    const from = api.requests.length;
+    const open = await rawPost(mcp.mcpURL, { key: VALID_KEY, headers: { "X-Forwarded-For": "203.0.113.9" } });
+    const sessionId = open.res.headers.get("mcp-session-id");
+    await rawPost(mcp.mcpURL, { key: VALID_KEY, sessionId, body: TOOLS_CALL_BODY });
+    const calls = api.requests.slice(from);
+    assert.ok(calls.length >= 3, "key check, key info and the tool call");
+    for (const c of calls) assert.match(c.forwardedFor ?? "", /^203\.0\.113\.9, (::ffff:)?127\.0\.0\.1$/, c.path);
+  });
+
+  test("only an API on loopback is told", () => {
+    const req = { headers: { "x-forwarded-for": "203.0.113.9" }, socket: { remoteAddress: "127.0.0.1" } };
+    for (const url of ["http://127.0.0.1:8080", "http://localhost:8080", "http://[::1]:8080"]) {
+      assert.equal(forwardedFor(req, url), "203.0.113.9, 127.0.0.1", url);
+    }
+    for (const url of ["https://api.spicrawl.com", "http://10.0.0.5:8080", "https://127.0.0.1.evil.test"]) {
+      assert.equal(forwardedFor(req, url), undefined, url);
+    }
+    assert.equal(forwardedFor({ headers: {}, socket: { remoteAddress: "198.51.100.7" } }, "http://127.0.0.1:8080"), "198.51.100.7");
   });
 });
 

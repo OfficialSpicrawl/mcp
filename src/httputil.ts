@@ -31,6 +31,18 @@ export function bearerToken(req: IncomingMessage): string | null {
   return m ? m[1] : null;
 }
 
+/**
+ * The caller's X-Forwarded-For chain for calls to an API at `baseURL`: what the proxy in
+ * front of this server sent, plus the address that connected to it. The API works out the
+ * caller from it; without it every hosted call looks like it came from this server.
+ * Only for an API on loopback, the one peer it believes the header from by default, so a
+ * self-hosted server never sends its users' addresses to a remote API.
+ */
+export function forwardedFor(req: IncomingMessage, baseURL: string): string | undefined {
+  if (!/^(localhost|127(\.\d+){3}|\[::1\])$/.test(new URL(baseURL).hostname)) return undefined;
+  return [req.headers["x-forwarded-for"], req.socket.remoteAddress].filter(Boolean).join(", ") || undefined;
+}
+
 /** Spicrawl API keys (`spicrawl_live_…`, `spicrawl_test_…`). */
 export const KEY_RE = /^spicrawl_(live|test)_[A-Za-z0-9_-]{8,}$/;
 
