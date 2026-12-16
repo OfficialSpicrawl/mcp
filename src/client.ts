@@ -38,6 +38,12 @@ const DEFAULT_TIMEOUT_MS = 120_000;
 const DEFAULT_DOCS_URL = "https://docs.spicrawl.com";
 
 const trimURL = (s: string | undefined) => (s ?? "").trim().replace(/\/+$/, "");
+/**
+ * The hosted docs site is never an API: a public base pointed at it would hand out
+ * browser links that answer 404, so the public API is used instead.
+ */
+const apiBase = (base: string) =>
+  URL.canParse(base) && new URL(base).host === new URL(DEFAULT_DOCS_URL).host ? DEFAULT_BASE_URL : base;
 /** An origin that serves the docs under /docs (a self-hosted API, the legacy SPICRAWL_DOCS_HOST). */
 const underDocs = (origin: string) => (origin.endsWith("/docs") ? origin : `${origin}/docs`);
 
@@ -189,7 +195,7 @@ export class ILayerClient {
       );
     }
     this.baseURL = (config.baseURL || DEFAULT_BASE_URL).replace(/\/+$/, "");
-    this.publicBaseURL = (config.publicBaseURL || this.baseURL).replace(/\/+$/, "");
+    this.publicBaseURL = apiBase((config.publicBaseURL || this.baseURL).replace(/\/+$/, ""));
     this.apiKey = config.apiKey;
     this.docsBaseURL = (config.docsBaseURL || docsBaseFromEnv()).replace(/\/+$/, "");
     this.timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;

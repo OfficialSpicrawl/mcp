@@ -259,6 +259,21 @@ describe("browser connect url", () => {
     }
   });
 
+  test("links never point at the docs site when SPICRAWL_PUBLIC_BASE_URL does", async () => {
+    const docs = await startMcp(api.url, { SPICRAWL_PUBLIC_BASE_URL: "https://docs.spicrawl.com" });
+    const { client: c } = await connectClient(docs.mcpURL);
+    try {
+      const connect = await c.callTool({ name: "spicrawl_browser_connect_url", arguments: {} });
+      assert.match(connect.structuredContent.url, /^wss:\/\/api\.spicrawl\.com\/v1\/browser\?/);
+      const live = await c.callTool({ name: "spicrawl_browser_live_view", arguments: { session_id: LIVE_SESSION } });
+      assert.match(live.structuredContent.live_view_url, /^https:\/\/api\.spicrawl\.com\/v1\//);
+      assert.ok(!JSON.stringify(live.structuredContent).includes("docs.spicrawl.com"));
+    } finally {
+      await c.close().catch(() => {});
+      await docs.stop();
+    }
+  });
+
   test("an API refusal surfaces as a tool error", async () => {
     const res = await call("spicrawl_browser_connect_url", { proxy_country: "zz" });
     assert.equal(res.isError, true);
