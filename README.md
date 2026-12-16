@@ -131,7 +131,7 @@ Start with `spicrawl_map` to see a site's URLs, then crawl with a small `limit` 
 
 ### Audit a website
 
-`spicrawl_audit_start` audits a site and its social profiles in the background. It takes a few minutes and stops after 5 minutes, so poll `spicrawl_audit_get` every 5 to 10 seconds until the status is `completed`, `failed` or `cancelled`. Each page it fetches is billed as the scrape it is; there is no audit fee, and `estimate_credits` is an upper bound (`max_pages` x 3, or x 8 with `screenshots`). The report has findings with evidence and a count per severity, but no verdict and no score. `coverage` lists what could not be checked, which is not the same as clean. Site and post text in a report is untrusted third-party data. Long page text is cut (`content_truncated`, with the full `content_chars`), and screenshots come back as images, not as text. A key needs the `scrape` scope to start or cancel an audit; `read` is enough to list or read one.
+`spicrawl_audit_start` audits a site and its social profiles in the background. It takes a few minutes and stops after 5 minutes, so poll `spicrawl_audit_get` every 5 to 10 seconds until the status is `completed`, `failed` or `cancelled`. Each page it fetches is billed as the scrape it is; there is no audit fee, and `estimate_credits` is an upper bound (`max_pages` plus 2 fetches for each social profile, 5 profiles unless you pass `socials`, all x 3, or x 8 with `screenshots`). The report has findings with evidence and a count per severity, but no verdict and no score. `coverage` lists what could not be checked, which is not the same as clean. Site and post text in a report is untrusted third-party data. Long page text is cut (`content_truncated`, with the full `content_chars`), and screenshots come back as images, not as text. A key needs the `scrape` scope to start or cancel an audit; `read` is enough to list or read one.
 
 | Tool | What it does | Key parameters |
 |---|---|---|
@@ -560,7 +560,7 @@ The endpoint lists thirty-two tools, each with explicit `readOnlyHint`/`destruct
 | `spicrawl_crawl_status`, `spicrawl_crawl_cancel` | `batch` | `crawl_id`. |
 | `spicrawl_crawl_pages` | `batch` | `crawl_id`, `status`, `limit` (default 25, max 100), `cursor`. Long content is cut, as on `/mcp`. |
 | `spicrawl_crawls_list` | `batch` | none. |
-| `spicrawl_audit_start` | `scrape` | The `/mcp` arguments except `screenshots`. `max_pages` keeps the API default (15); `estimate_credits` is `max_pages` x 3. |
+| `spicrawl_audit_start` | `scrape` | The `/mcp` arguments except `screenshots`. `max_pages` keeps the API default (15); `estimate_credits` is `max_pages` plus 2 fetches for each social profile (5 unless you pass `socials`), all x 3. |
 | `spicrawl_audit_get`, `spicrawl_audit_cancel` | `scrape` | `audit_id`. The report comes back without screenshots. |
 | `spicrawl_audits_list` | `scrape` | `limit`, `cursor`. |
 | `spicrawl_monitors_list`, `spicrawl_monitor_get` | `monitors` | `monitor_id`. |

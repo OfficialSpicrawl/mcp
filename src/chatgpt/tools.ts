@@ -708,7 +708,7 @@ function registerChatgptTools(server: ChatgptMcpServer, client: ILayerClient, ct
     "spicrawl_audit_start",
     {
       title: "Start a website audit",
-      description: AUDIT_START_DESCRIPTION.replace(", status_url", "").replace(" (`max_pages` x 3, or x 8 with `screenshots`)", " (`max_pages` x 3)"), // no status_url or screenshots here
+      description: AUDIT_START_DESCRIPTION.replace(", status_url", "").replace(", all x 3, or x 8 with `screenshots`)", ", all x 3)"), // no status_url or screenshots here
       inputSchema: auditInput,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },

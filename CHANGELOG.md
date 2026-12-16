@@ -11,7 +11,8 @@ All notable changes to `@spicrawl/mcp` are documented here. This project follows
 - A monitor created from ChatGPT runs on that connection. If you disconnect Spicrawl from ChatGPT, it stops, and you need to create it again.
 - Monitors on this endpoint take no webhook. Read changes with `spicrawl_monitor_changes` or `spicrawl_monitors_latest_changes`. `max_pages` is at most 100. `spicrawl_usage` groups by day, engine or feature, not by API key or project.
 - Page text and diffs in monitor results are marked as untrusted third-party data.
-- `/mcp` is unchanged.
+- **Fixed:** the audit tools said `estimate_credits` is `max_pages` x 3. It also counts 2 fetches for each social profile (5 profiles unless you pass `socials`), so a default audit is estimated at 75 credits. The estimate itself was always right, and the charge is still only what was fetched.
+- `/mcp` has no other changes.
 
 ## 0.8.0 — Website audits — 2026-12-15
 
