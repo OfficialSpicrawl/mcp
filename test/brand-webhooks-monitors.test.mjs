@@ -104,13 +104,14 @@ describe("which tools each key scope is offered", () => {
     assert.deepEqual(card.tools.filter((t) => /webhook|monitor/.test(t.name)), []);
   });
 
-  test("the ChatGPT surface has no webhook or monitor tool", async () => {
+  test("the ChatGPT surface has the ten monitor tools and no webhook tool", async () => {
     const tok = oat("scoped");
     intro.tokens.set(tok, claims({ api_key: SCOPED_KEY }));
     const { json } = await chatgptPost(mcp.chatgptURL, { token: tok, body: { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} } });
     const listed = json.result.tools.map((t) => t.name);
     assert.ok(listed.length > 0);
-    assert.deepEqual(listed.filter((n) => /webhook|monitor/.test(n)), []);
+    assert.deepEqual(listed.filter((n) => /webhook/.test(n)), []);
+    assert.equal(listed.filter((n) => /monitor/.test(n)).length, 10);
   });
 });
 

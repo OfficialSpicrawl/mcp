@@ -151,53 +151,67 @@ const RECONCILIATION_OUTPUT = loose({
   warnings: WARNINGS,
 });
 
+const USAGE_WINDOW =
+  "Use it to answer 'how many requests/credits did I use, and where'. The window defaults to the last 30 days including today; `to` is EXCLUSIVE " +
+  "(a single day 2026-08-01 is from=2026-08-01, to=2026-08-02) and the window may not exceed 400 days. The response carries stale_seconds " +
+  "(age of the newest rollup row; null when the window is empty). Requires the key to have the `read` scope.";
+
+export const USAGE_DESCRIPTION =
+  "Billing-grade usage for your org over a date window, from the daily rollup (usage_daily), grouped by day, project, engine, feature or key. group_by=key returns per API key (key_id, name, prefix, project_id) counters per metric per day, " +
+  "from usage_key_daily; keyless (dashboard) usage is not in it, and a project-scoped key sees only its own project's keys. " +
+  USAGE_WINDOW;
+
+/** The ChatGPT surface groups by day, engine or feature only. */
+export const USAGE_DESCRIPTION_BY_DAY_ENGINE_FEATURE =
+  "Your usage (requests, credits and more) over a date window, from the daily rollup, grouped by day, engine tier or feature. " + USAGE_WINDOW;
+
+export const USAGE_INPUT = {
+  from: DATE.optional().describe("Inclusive start date, YYYY-MM-DD (UTC). Default: 29 days before today."),
+  to: DATE.optional().describe("EXCLUSIVE end date, YYYY-MM-DD (UTC). Default: tomorrow, so today is included."),
+  group_by: z
+    .enum(["day", "project", "engine", "feature", "key"])
+    .optional()
+    .describe("How to group the rows. Default 'day'."),
+  project_id: z.string().optional().describe("Restrict to one project id (must be a valid Spicrawl identifier)."),
+  metrics: z
+    .array(z.enum(METRICS))
+    .optional()
+    .describe("Metrics to return. Omit for all of them."),
+};
+
+export function usagePath(args: { from?: string; to?: string; group_by?: string; project_id?: string; metrics?: string[] }): string {
+  const qs = new URLSearchParams();
+  if (args.from) qs.set("from", args.from);
+  if (args.to) qs.set("to", args.to);
+  if (args.group_by) qs.set("group_by", args.group_by);
+  if (args.project_id) qs.set("project_id", args.project_id);
+  if (args.metrics?.length) qs.set("metrics", args.metrics.join(","));
+  const s = qs.toString();
+  return `/v1/usage${s ? `?${s}` : ""}`;
+}
+
+export const USAGE_SUMMARY_DESCRIPTION =
+  "A compact current-period summary of your org's usage (totals as of now, from the daily rollup). No parameters. " +
+  "Use for a quick 'how much have I used so far'; use spicrawl_usage for a windowed breakdown. Requires the `read` scope.";
+
 export const registerUsageTools: RegisterTools = (server, client) => {
   server.registerTool(
     "spicrawl_usage",
     {
       title: "Usage breakdown",
-      description:
-        "Billing-grade usage for your org over a date window, from the daily rollup (usage_daily), grouped by day, project, engine, feature or key. group_by=key returns per API key (key_id, name, prefix, project_id) counters per metric per day, " +
-        "from usage_key_daily; keyless (dashboard) usage is not in it, and a project-scoped key sees only its own project's keys. " +
-        "Use it to answer 'how many requests/credits did I use, and where'. The window defaults to the last 30 days including today; `to` is EXCLUSIVE " +
-        "(a single day 2026-08-01 is from=2026-08-01, to=2026-08-02) and the window may not exceed 400 days. The response carries stale_seconds " +
-        "(age of the newest rollup row; null when the window is empty). Requires the key to have the `read` scope.",
-      inputSchema: {
-        from: DATE.optional().describe("Inclusive start date, YYYY-MM-DD (UTC). Default: 29 days before today."),
-        to: DATE.optional().describe("EXCLUSIVE end date, YYYY-MM-DD (UTC). Default: tomorrow, so today is included."),
-        group_by: z
-          .enum(["day", "project", "engine", "feature", "key"])
-          .optional()
-          .describe("How to group the rows. Default 'day'."),
-        project_id: z.string().optional().describe("Restrict to one project id (must be a valid Spicrawl identifier)."),
-        metrics: z
-          .array(z.enum(METRICS))
-          .optional()
-          .describe("Metrics to return. Omit for all of them."),
-      },
+      description: USAGE_DESCRIPTION,
+      inputSchema: USAGE_INPUT,
       outputSchema: USAGE_OUTPUT,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async (args) =>
-      run(() => {
-        const qs = new URLSearchParams();
-        if (args.from) qs.set("from", args.from);
-        if (args.to) qs.set("to", args.to);
-        if (args.group_by) qs.set("group_by", args.group_by);
-        if (args.project_id) qs.set("project_id", args.project_id);
-        if (args.metrics?.length) qs.set("metrics", args.metrics.join(","));
-        const s = qs.toString();
-        return client.request("GET", `/v1/usage${s ? `?${s}` : ""}`);
-      }),
+    async (args) => run(() => client.request("GET", usagePath(args))),
   );
 
   server.registerTool(
     "spicrawl_usage_summary",
     {
       title: "Usage summary",
-      description:
-        "A compact current-period summary of your org's usage (totals as of now, from the daily rollup). No parameters. " +
-        "Use for a quick 'how much have I used so far'; use spicrawl_usage for a windowed breakdown. Requires the `read` scope.",
+      description: USAGE_SUMMARY_DESCRIPTION,
       inputSchema: {},
       outputSchema: SUMMARY_OUTPUT,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
