@@ -3,6 +3,10 @@
 All notable changes to `@spicrawl/mcp` are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.9.1 — Cloud browser links — 2026-12-16
+
+- **Fixed:** on the hosted server, `spicrawl_browser_connect_url` and `spicrawl_browser_live_view` returned links on `docs.spicrawl.com`, which answer 404. They now use `api.spicrawl.com`.
+
 ## 0.9.0 — Monitors and usage on the ChatGPT endpoint — 2026-12-15
 
 - **Added:** the ChatGPT endpoint offers the monitor tools (`spicrawl_monitors_list`, `spicrawl_monitor_get`, `spicrawl_monitor_create`, `spicrawl_monitor_update`, `spicrawl_monitor_delete`, `spicrawl_monitor_check`, `spicrawl_monitor_changes`, `spicrawl_monitor_pages`, `spicrawl_monitors_latest_changes`, `spicrawl_monitor_review`) under a new `monitors` permission, and `spicrawl_usage` and `spicrawl_usage_summary` under a new `read` permission. That is 32 tools in all.
