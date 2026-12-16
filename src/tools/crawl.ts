@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { API_ARG_NAMES, loose, run, type RegisterTools } from "./common.js";
 
-const crawlPath = (id: string) => `/v1/crawl/${encodeURIComponent(id)}`;
+export const crawlPath = (id: string) => `/v1/crawl/${encodeURIComponent(id)}`;
 
 /** Appends a query string built from the defined entries of `q`. */
-function withQuery(path: string, q: Record<string, string | number | undefined>): string {
+export function withQuery(path: string, q: Record<string, string | number | undefined>): string {
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries(q)) if (v !== undefined) params.set(k, String(v));
   const s = params.toString();
@@ -46,7 +46,7 @@ export function shapePages(data: unknown): unknown {
   return data;
 }
 
-const crawlId = z.string().min(1).describe("The crawl id returned by spicrawl_crawl_start or spicrawl_crawls_list.");
+export const crawlId = z.string().min(1).describe("The crawl id returned by spicrawl_crawl_start or spicrawl_crawls_list.");
 const count = (d: string) => z.number().optional().describe(d);
 
 const crawl = loose({
@@ -75,7 +75,105 @@ const crawl = loose({
   error: z.string().nullish().describe("Why the crawl failed, for example `robots.txt unreachable`."),
 });
 
-const pageStatus = z.enum(["queued", "fetching", "done", "failed", "duplicate", "skipped_robots", "over_budget", "cancelled"]);
+export const pageStatus = z.enum(["queued", "fetching", "done", "failed", "duplicate", "skipped_robots", "over_budget", "cancelled"]);
+
+export const MAP_DESCRIPTION =
+  "List the URLs of a site without fetching their content (sitemaps plus the start page's links). Answers at once. " +
+  "Use it FIRST to see what a site holds, to choose `include_paths` for a crawl, or to pick URLs for `spicrawl_batch_submit`. " +
+  "Returns `{ url, links: [{ url, lastmod?, source }], total, truncated, complete, credits_charged }`. " +
+  "`truncated` means more URLs matched than `limit`; `complete` is false when a sitemap could not be read or `sitemap` is `skip`. " +
+  "Each discovery fetch is billed as an ordinary scrape.";
+
+export const CRAWL_START_DESCRIPTION =
+  "Crawl a site in the background and keep every page's content for 72 hours. Returns at once with `{ id, status, url, estimate_credits }`. " +
+  "Call `spicrawl_map` first to see the site, and start SMALL: a low `limit` and a `max_credits` cap (a hard cap; queued pages become over_budget). " +
+  "Then poll `spicrawl_crawl_status` until status is `completed`, `cancelled` or `failed`, and page through the content with `spicrawl_crawl_pages` " +
+  "(pages can be read while it runs). `estimate_credits` is `limit` x the price of one page (1 credit, 3 with `render`), an upper bound, not a charge. " +
+  "Only 2 crawls may run at once (a third is CONFLICT). robots.txt is always honoured. " +
+  "For a list of URLs you already have, use `spicrawl_batch_submit` instead.";
+
+export const CRAWL_STATUS_DESCRIPTION =
+  "Return one crawl's status, page counts and credits spent. Poll this after `spicrawl_crawl_start` (every few seconds) until status is " +
+  "`completed`, `cancelled` or `failed`, then read the content with `spicrawl_crawl_pages`. `failed` with `error` means no page succeeded. " +
+  "Page content is deleted 72 hours after the crawl finishes; the counts stay. NOT_FOUND means no such crawl.";
+
+export const CRAWL_PAGES_DESCRIPTION =
+  "Return a page of a crawl's pages in discovery order: `{ data: [{ url, depth, status, reason, target_status, credits, content, metadata, finished_at }], next_cursor }`. " +
+  "`content` is present only on `done` pages and only for 72 hours after the crawl finishes. Each page has its `metadata` (`title`, `description`, `lang`, `canonical`). A crawl started with `links` also has `links` (absolute URLs) on each done page. Pass `next_cursor` back as `cursor` until it is null. " +
+  "Use `status: \"done\"` to skip failures. A long page's content is cut (`content_truncated`, with the full `content_chars`) and, once a result page's size budget is spent, " +
+  "left out (`content_omitted`): use a smaller `limit`, or read that URL with `spicrawl_scrape`. Works while the crawl runs.";
+
+export const CRAWL_CANCEL_DESCRIPTION =
+  "Stop a running crawl. Pages still queued become `cancelled` and are not billed; a fetch already under way finishes and is billed. " +
+  "Pages already fetched keep their content. Cannot be undone. A crawl that already ended answers CONFLICT and is unchanged. Returns the crawl.";
+
+export const CRAWLS_LIST_DESCRIPTION =
+  "List your 20 most recent crawls, newest first, with status and counts but no pages. Not paginated. Use it to find a crawl id again; " +
+  "read a crawl's content with `spicrawl_crawl_pages`.";
+
+export const MAP_INPUT = {
+  url: z.string().url().describe("The site's start URL (http or https)."),
+  limit: z.number().int().min(1).max(10000).optional().describe("Most URLs to return (default 1000, max 10000)."),
+  include_paths: z.array(z.string()).optional().describe("Keep only paths matching one of these patterns; `*` matches any characters. The start URL is always kept."),
+  exclude_paths: z.array(z.string()).optional().describe("Drop paths matching these patterns. Wins over include_paths."),
+  sitemap: z
+    .enum(["include", "skip", "only"])
+    .optional()
+    .describe("`include` (default) reads sitemaps and the start page's links; `skip` reads only links; `only` reads only sitemaps."),
+  allow_subdomains: z.boolean().optional().describe("Also keep subdomains of the start host (default false)."),
+  render: z.boolean().optional().describe("Render the start page in a browser before reading its links (`js_render`, default false; costs more)."),
+};
+
+export const CRAWL_START_INPUT = {
+  url: z.string().url().describe("The start URL (http or https)."),
+  limit: z.number().int().min(1).describe("Most pages to discover. Required; at most your plan's maximum (100 Free, 1,000 Starter, 10,000 Pro and Enterprise)."),
+  max_depth: z.number().int().min(0).max(10).optional().describe("Link hops from the start URL (default 3, max 10). Sitemap URLs count as depth 1."),
+  include_paths: z.array(z.string()).optional().describe("Crawl only paths matching these patterns (`*` matches any characters). The start URL is always crawled."),
+  exclude_paths: z.array(z.string()).optional().describe("Skip paths matching these patterns. Wins over include_paths."),
+  allow_subdomains: z.boolean().optional().describe("Also crawl subdomains of the start host (default false)."),
+  sitemap: z
+    .enum(["include", "skip", "only"])
+    .optional()
+    .describe("`include` (default) seeds from sitemaps and follows links; `skip` ignores sitemaps; `only` crawls the sitemap URLs and follows no links."),
+  ignore_query_params: z.boolean().optional().describe("Treat URLs that differ only in the query string as one page (default false)."),
+  max_credits: z.number().int().min(1).optional().describe("Hard cap on credits the crawl may spend (unset: no cap). Set it."),
+  format: z.enum(["markdown", "html", "text", "json"]).optional().describe("Content format of every page (`response_format`, default markdown)."),
+  links: z.boolean().optional().describe("Also return each done page's links: `links` on the page, absolute URLs."),
+  main_content_only: z.boolean().optional().describe("Strip each page to its main article."),
+  render: z.boolean().optional().describe("Render each page in a browser (`js_render`, default false; 1 credit a page, 10 on a residential exit)."),
+  mode: z.string().optional().describe("Same as `mode` on spicrawl_scrape."),
+  wait_for: z.string().optional().describe("CSS selector to wait for before capturing each page."),
+  timeout: z.number().int().min(0).optional().describe("Milliseconds the `wait_for` wait may take (sent as `wait_for_timeout`); not a limit on the whole fetch."),
+};
+
+export const CRAWL_PAGES_INPUT = {
+  crawl_id: crawlId,
+  status: pageStatus.optional().describe("Only pages in this status."),
+  limit: z.number().int().min(1).max(200).optional().describe("Pages per call (default 50, max 200)."),
+  cursor: z.string().optional().describe("`next_cursor` from a previous call, verbatim."),
+};
+
+/** The POST /v1/map body for a spicrawl_map call. */
+export function mapBody({ render, ...rest }: { render?: boolean; [k: string]: unknown }): Record<string, unknown> {
+  const body: Record<string, unknown> = { ...rest };
+  if (render !== undefined) body.js_render = render;
+  return body;
+}
+
+/** The POST /v1/crawl body for a spicrawl_crawl_start call: the page options nest under `scrape_options` with their API names. */
+export function crawlStartBody({ format, links, main_content_only, render, mode, wait_for, timeout, ...rest }: Record<string, unknown>): Record<string, unknown> {
+  const body: Record<string, unknown> = { ...rest };
+  const opts: Record<string, unknown> = {};
+  if (format !== undefined) opts.response_format = format;
+  if (links !== undefined) opts.links = links;
+  if (main_content_only !== undefined) opts.main_content_only = main_content_only;
+  if (render !== undefined) opts.js_render = render;
+  if (mode !== undefined) opts.mode = mode;
+  if (wait_for !== undefined) opts.wait_for = wait_for;
+  if (timeout !== undefined) opts.timeout = timeout;
+  if (Object.keys(opts).length) body.scrape_options = opts;
+  return body;
+}
 
 export const registerCrawlTools: RegisterTools = (server, client) => {
   // spicrawl_map — POST /v1/map
@@ -83,24 +181,8 @@ export const registerCrawlTools: RegisterTools = (server, client) => {
     "spicrawl_map",
     {
       title: "Map a site's URLs",
-      description:
-        "List the URLs of a site without fetching their content (sitemaps plus the start page's links). Answers at once. " +
-        "Use it FIRST to see what a site holds, to choose `include_paths` for a crawl, or to pick URLs for `spicrawl_batch_submit`. " +
-        "Returns `{ url, links: [{ url, lastmod?, source }], total, truncated, complete, credits_charged }`. " +
-        "`truncated` means more URLs matched than `limit`; `complete` is false when a sitemap could not be read or `sitemap` is `skip`. " +
-        "Each discovery fetch is billed as an ordinary scrape.",
-      inputSchema: {
-        url: z.string().url().describe("The site's start URL (http or https)."),
-        limit: z.number().int().min(1).max(10000).optional().describe("Most URLs to return (default 1000, max 10000)."),
-        include_paths: z.array(z.string()).optional().describe("Keep only paths matching one of these patterns; `*` matches any characters. The start URL is always kept."),
-        exclude_paths: z.array(z.string()).optional().describe("Drop paths matching these patterns. Wins over include_paths."),
-        sitemap: z
-          .enum(["include", "skip", "only"])
-          .optional()
-          .describe("`include` (default) reads sitemaps and the start page's links; `skip` reads only links; `only` reads only sitemaps."),
-        allow_subdomains: z.boolean().optional().describe("Also keep subdomains of the start host (default false)."),
-        render: z.boolean().optional().describe("Render the start page in a browser before reading its links (`js_render`, default false; costs more)."),
-      },
+      description: MAP_DESCRIPTION,
+      inputSchema: MAP_INPUT,
       outputSchema: loose({
         url: z.string().describe("The start URL, normalised."),
         links: z
@@ -119,11 +201,7 @@ export const registerCrawlTools: RegisterTools = (server, client) => {
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
-    async ({ render, ...rest }) => {
-      const body: Record<string, unknown> = { ...rest };
-      if (render !== undefined) body.js_render = render;
-      return run(() => client.request("POST", "/v1/map", body), undefined, API_ARG_NAMES);
-    },
+    async (input) => run(() => client.request("POST", "/v1/map", mapBody(input)), undefined, API_ARG_NAMES),
   );
 
   // spicrawl_crawl_start — POST /v1/crawl
@@ -131,34 +209,8 @@ export const registerCrawlTools: RegisterTools = (server, client) => {
     "spicrawl_crawl_start",
     {
       title: "Start a site crawl",
-      description:
-        "Crawl a site in the background and keep every page's content for 72 hours. Returns at once with `{ id, status, url, estimate_credits }`. " +
-        "Call `spicrawl_map` first to see the site, and start SMALL: a low `limit` and a `max_credits` cap (a hard cap; queued pages become over_budget). " +
-        "Then poll `spicrawl_crawl_status` until status is `completed`, `cancelled` or `failed`, and page through the content with `spicrawl_crawl_pages` " +
-        "(pages can be read while it runs). `estimate_credits` is `limit` x the price of one page (1 credit, 3 with `render`), an upper bound, not a charge. " +
-        "Only 2 crawls may run at once (a third is CONFLICT). robots.txt is always honoured. " +
-        "For a list of URLs you already have, use `spicrawl_batch_submit` instead.",
-      inputSchema: {
-        url: z.string().url().describe("The start URL (http or https)."),
-        limit: z.number().int().min(1).describe("Most pages to discover. Required; at most your plan's maximum (100 Free, 1,000 Starter, 10,000 Pro and Enterprise)."),
-        max_depth: z.number().int().min(0).max(10).optional().describe("Link hops from the start URL (default 3, max 10). Sitemap URLs count as depth 1."),
-        include_paths: z.array(z.string()).optional().describe("Crawl only paths matching these patterns (`*` matches any characters). The start URL is always crawled."),
-        exclude_paths: z.array(z.string()).optional().describe("Skip paths matching these patterns. Wins over include_paths."),
-        allow_subdomains: z.boolean().optional().describe("Also crawl subdomains of the start host (default false)."),
-        sitemap: z
-          .enum(["include", "skip", "only"])
-          .optional()
-          .describe("`include` (default) seeds from sitemaps and follows links; `skip` ignores sitemaps; `only` crawls the sitemap URLs and follows no links."),
-        ignore_query_params: z.boolean().optional().describe("Treat URLs that differ only in the query string as one page (default false)."),
-        max_credits: z.number().int().min(1).optional().describe("Hard cap on credits the crawl may spend (unset: no cap). Set it."),
-        format: z.enum(["markdown", "html", "text", "json"]).optional().describe("Content format of every page (`response_format`, default markdown)."),
-        links: z.boolean().optional().describe("Also return each done page's links: `links` on the page, absolute URLs."),
-        main_content_only: z.boolean().optional().describe("Strip each page to its main article."),
-        render: z.boolean().optional().describe("Render each page in a browser (`js_render`, default false; 1 credit a page, 10 on a residential exit)."),
-        mode: z.string().optional().describe("Same as `mode` on spicrawl_scrape."),
-        wait_for: z.string().optional().describe("CSS selector to wait for before capturing each page."),
-        timeout: z.number().int().min(0).optional().describe("Milliseconds the `wait_for` wait may take (sent as `wait_for_timeout`); not a limit on the whole fetch."),
-      },
+      description: CRAWL_START_DESCRIPTION,
+      inputSchema: CRAWL_START_INPUT,
       outputSchema: loose({
         id: z.string().describe("Pass it as `crawl_id` to the other spicrawl_crawl_* tools."),
         status: z.string().optional().describe("running."),
@@ -167,21 +219,7 @@ export const registerCrawlTools: RegisterTools = (server, client) => {
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
-    async ({ format, links, main_content_only, render, mode, wait_for, timeout, ...rest }) => {
-      const body: Record<string, unknown> = { ...rest };
-      const opts: Record<string, unknown> = {};
-      if (format !== undefined) opts.response_format = format;
-      if (links !== undefined) opts.links = links;
-      if (main_content_only !== undefined) opts.main_content_only = main_content_only;
-      if (render !== undefined) opts.js_render = render;
-      if (mode !== undefined) opts.mode = mode;
-      if (wait_for !== undefined) opts.wait_for = wait_for;
-      if (timeout !== undefined) opts.timeout = timeout;
-      if (Object.keys(opts).length) body.scrape_options = opts;
-      return run(async () => {
-        return client.request("POST", "/v1/crawl", body);
-      }, undefined, API_ARG_NAMES);
-    },
+    async (input) => run(() => client.request("POST", "/v1/crawl", crawlStartBody(input)), undefined, API_ARG_NAMES),
   );
 
   // spicrawl_crawl_status — GET /v1/crawl/{id}
@@ -189,10 +227,7 @@ export const registerCrawlTools: RegisterTools = (server, client) => {
     "spicrawl_crawl_status",
     {
       title: "Check a crawl's status",
-      description:
-        "Return one crawl's status, page counts and credits spent. Poll this after `spicrawl_crawl_start` (every few seconds) until status is " +
-        "`completed`, `cancelled` or `failed`, then read the content with `spicrawl_crawl_pages`. `failed` with `error` means no page succeeded. " +
-        "Page content is deleted 72 hours after the crawl finishes; the counts stay. NOT_FOUND means no such crawl.",
+      description: CRAWL_STATUS_DESCRIPTION,
       inputSchema: { crawl_id: crawlId },
       outputSchema: crawl,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -205,17 +240,8 @@ export const registerCrawlTools: RegisterTools = (server, client) => {
     "spicrawl_crawl_pages",
     {
       title: "Read a crawl's pages",
-      description:
-        "Return a page of a crawl's pages in discovery order: `{ data: [{ url, depth, status, reason, target_status, credits, content, metadata, finished_at }], next_cursor }`. " +
-        "`content` is present only on `done` pages and only for 72 hours after the crawl finishes. Each page has its `metadata` (`title`, `description`, `lang`, `canonical`). A crawl started with `links` also has `links` (absolute URLs) on each done page. Pass `next_cursor` back as `cursor` until it is null. " +
-        "Use `status: \"done\"` to skip failures. A long page's content is cut (`content_truncated`, with the full `content_chars`) and, once a result page's size budget is spent, " +
-        "left out (`content_omitted`): use a smaller `limit`, or read that URL with `spicrawl_scrape`. Works while the crawl runs.",
-      inputSchema: {
-        crawl_id: crawlId,
-        status: pageStatus.optional().describe("Only pages in this status."),
-        limit: z.number().int().min(1).max(200).optional().describe("Pages per call (default 50, max 200)."),
-        cursor: z.string().optional().describe("`next_cursor` from a previous call, verbatim."),
-      },
+      description: CRAWL_PAGES_DESCRIPTION,
+      inputSchema: CRAWL_PAGES_INPUT,
       outputSchema: loose({
         data: z
           .array(
@@ -249,9 +275,7 @@ export const registerCrawlTools: RegisterTools = (server, client) => {
     "spicrawl_crawl_cancel",
     {
       title: "Cancel a crawl",
-      description:
-        "Stop a running crawl. Pages still queued become `cancelled` and are not billed; a fetch already under way finishes and is billed. " +
-        "Pages already fetched keep their content. Cannot be undone. A crawl that already ended answers CONFLICT and is unchanged. Returns the crawl.",
+      description: CRAWL_CANCEL_DESCRIPTION,
       inputSchema: { crawl_id: crawlId },
       outputSchema: crawl,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
@@ -264,9 +288,7 @@ export const registerCrawlTools: RegisterTools = (server, client) => {
     "spicrawl_crawls_list",
     {
       title: "List recent crawls",
-      description:
-        "List your 20 most recent crawls, newest first, with status and counts but no pages. Not paginated. Use it to find a crawl id again; " +
-        "read a crawl's content with `spicrawl_crawl_pages`.",
+      description: CRAWLS_LIST_DESCRIPTION,
       inputSchema: {},
       outputSchema: loose({ data: z.array(crawl).describe("Crawls, newest first (empty when there are none).") }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

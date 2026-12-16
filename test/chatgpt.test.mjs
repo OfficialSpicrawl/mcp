@@ -10,6 +10,9 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { Introspector } from "../dist/chatgpt/oauth.js";
 import {
+  AUDIT_FULL,
+  CRAWL_FULL,
+  CRAWL_PAGE_FULL,
   DEFAULT_RESOURCE,
   ENVELOPE_PAYLOAD,
   INTROSPECT_SECRET,
@@ -39,6 +42,7 @@ const PRM = {
 
 const GOOD = oat("good");
 const BATCH_ONLY = oat("batchonly");
+const GOOD_SCRAPE_ONLY = oat("scrapeonly");
 const REVOKED_KEY = oat("revokedkey");
 
 let api;
@@ -52,6 +56,7 @@ before(async () => {
   idp = await startFakeIntrospection();
   idp.tokens.set(GOOD, () => claims());
   idp.tokens.set(BATCH_ONLY, () => claims({ scope: "batch" }));
+  idp.tokens.set(GOOD_SCRAPE_ONLY, () => claims({ scope: "scrape" }));
   idp.tokens.set(REVOKED_KEY, () => claims({ api_key: UNKNOWN_KEY }));
   const on = {
     SPICRAWL_CHATGPT_ENABLED: "1",
@@ -290,6 +295,18 @@ const PROFILE = {
   spicrawl_batch_results: ["Read a batch fetch's pages", true, false, false, ["batch"]],
   spicrawl_docs_search: ["Search the Spicrawl docs", true, false, true, []],
   spicrawl_docs_read: ["Read a Spicrawl docs page", true, false, true, []],
+  spicrawl_map: ["Map a site's URLs", true, false, true, ["scrape"]],
+  spicrawl_audit_start: ["Start a website audit", false, false, true, ["scrape"]],
+  spicrawl_audit_get: ["Read an audit and its report", true, false, false, ["scrape"]],
+  spicrawl_audits_list: ["List audits", true, false, false, ["scrape"]],
+  spicrawl_audit_cancel: ["Cancel an audit", false, true, false, ["scrape"]],
+  spicrawl_crawl_start: ["Start a site crawl", false, false, true, ["batch"]],
+  spicrawl_crawl_status: ["Check a crawl's status", true, false, false, ["batch"]],
+  spicrawl_crawl_pages: ["Read a crawl's pages", true, false, false, ["batch"]],
+  spicrawl_crawl_cancel: ["Cancel a crawl", false, true, false, ["batch"]],
+  spicrawl_crawls_list: ["List recent crawls", true, false, false, ["batch"]],
+  spicrawl_batch_list: ["List batch fetches", true, false, false, ["batch"]],
+  spicrawl_batch_cancel: ["Cancel a batch fetch", false, true, false, ["batch"]],
 };
 
 // Every argument each tool takes, and those it requires.
@@ -311,6 +328,25 @@ const ARGS = {
   spicrawl_batch_results: [["job_id", "status", "limit", "cursor"], ["job_id"]],
   spicrawl_docs_search: [["query", "limit"], ["query"]],
   spicrawl_docs_read: [["path"], ["path"]],
+  spicrawl_map: [["url", "limit", "include_paths", "exclude_paths", "sitemap", "allow_subdomains", "render"], ["url"]],
+  spicrawl_audit_start: [
+    ["url", "preset", "region", "declared", "socials", "max_pages", "posts_limit", "include_content"],
+    ["url"],
+  ],
+  spicrawl_audit_get: [["audit_id"], ["audit_id"]],
+  spicrawl_audits_list: [["limit", "cursor"], []],
+  spicrawl_audit_cancel: [["audit_id"], ["audit_id"]],
+  spicrawl_crawl_start: [
+    ["url", "limit", "max_depth", "include_paths", "exclude_paths", "allow_subdomains", "sitemap", "ignore_query_params", "max_credits",
+      "format", "links", "main_content_only", "render", "wait_for", "timeout"],
+    ["url"],
+  ],
+  spicrawl_crawl_status: [["crawl_id"], ["crawl_id"]],
+  spicrawl_crawl_pages: [["crawl_id", "status", "limit", "cursor"], ["crawl_id"]],
+  spicrawl_crawl_cancel: [["crawl_id"], ["crawl_id"]],
+  spicrawl_crawls_list: [[], []],
+  spicrawl_batch_list: [["status", "limit", "cursor"], []],
+  spicrawl_batch_cancel: [["job_id"], ["job_id"]],
 };
 
 describe("the restricted tool profile", () => {
@@ -392,6 +428,15 @@ describe("the restricted tool profile", () => {
     const sent = api.requests.findLast((r) => r.path === "/v1/scrape");
     assert.equal(sent.auth, `Bearer ${VALID_KEY}`, "upstream runs under the introspected api_key");
     assert.deepEqual(sent.body, { url: "https://raw.test/", method: "GET", response_format: "markdown", max_cost: 5 });
+  });
+
+  test("render is sent only when given: unset leaves the choice to Spicrawl, false forces a plain fetch", async () => {
+    await callTool("spicrawl_scrape", { url: "https://raw.test/", render: false });
+    assert.equal(api.requests.findLast((r) => r.path === "/v1/scrape").body.js_render, false);
+    await callTool("spicrawl_scrape", { url: "https://raw.test/", render: true });
+    assert.equal(api.requests.findLast((r) => r.path === "/v1/scrape").body.js_render, true);
+    assert.equal(tools.spicrawl_scrape.inputSchema.properties.render.default, undefined);
+    assert.doesNotMatch(tools.spicrawl_scrape.inputSchema.properties.render.description, /retry with render|mode/);
   });
 
   test("a batch submit sends the URLs, the format and a 50-credit budget", async () => {
@@ -485,5 +530,180 @@ describe("the restricted tool profile", () => {
     } finally {
       await client.close().catch(() => {});
     }
+  });
+});
+
+describe("map, crawl, batch list and audit on the ChatGPT surface", () => {
+  const sent = (path, method = "POST") => api.requests.findLast((x) => x.method === method && x.path === path);
+  const out = (r) => {
+    assert.ok(!r.result.isError, JSON.stringify(r));
+    return r.result.structuredContent;
+  };
+
+  test("only the two known OAuth scopes are used, and the metadata still lists exactly those", () => {
+    const scopes = new Set(Object.values(PROFILE).flatMap((p) => p[4]));
+    assert.deepEqual([...scopes].sort(), ["batch", "scrape"]);
+  });
+
+  test("no description names a tool this surface does not have", async () => {
+    const { json } = await chatgptPost(mcp.chatgptURL, { token: GOOD, body: rpc(2, "tools/list") });
+    const names = new Set(json.result.tools.map((t) => t.name));
+    for (const t of json.result.tools) {
+      for (const m of JSON.stringify([t.description, t.inputSchema]).matchAll(/spicrawl_[a-z_]+/g)) {
+        assert.ok(names.has(m[0]), `${t.name} mentions ${m[0]}`);
+      }
+    }
+  });
+
+  test("crawl_start: limit defaults small, is capped at 100, max_credits defaults to 50, no mode", async () => {
+    const r = await callTool("spicrawl_crawl_start", { url: "https://docs.test/" });
+    assert.equal(out(r).id, "crawl_run");
+    assert.deepEqual(sent("/v1/crawl").body, { url: "https://docs.test/", limit: 10, max_credits: 50 });
+    await callTool("spicrawl_crawl_start", { url: "https://docs.test/", limit: 100, max_credits: 7, render: true, format: "text" });
+    assert.deepEqual(sent("/v1/crawl").body, {
+      url: "https://docs.test/", limit: 100, max_credits: 7, scrape_options: { response_format: "text", js_render: true },
+    });
+    const before = api.requests.length;
+    for (const extra of [{ limit: 101 }, { mode: "browser" }, { session_id: "s" }, { proxy: "http://p:1" }, { custom_headers: { a: "b" } }, { max_credits: 0 }]) {
+      const bad = await callTool("spicrawl_crawl_start", { url: "https://docs.test/", ...extra });
+      assert.ok(bad.error || bad.result?.isError, JSON.stringify(extra));
+    }
+    assert.equal(api.requests.length, before, "a refused call must not reach the API");
+  });
+
+  test("crawl status, list and cancel keep the id and counts and drop timestamps", async () => {
+    const status = out(await callTool("spicrawl_crawl_status", { crawl_id: "crawl_run" }));
+    assert.equal(status.id, "crawl_run");
+    assert.equal(status.counts.done, 1);
+    const list = out(await callTool("spicrawl_crawls_list", {}));
+    assert.equal(list.data[0].id, "crawl_run");
+    const cancelled = out(await callTool("spicrawl_crawl_cancel", { crawl_id: "crawl_run" }));
+    assert.equal(cancelled.status, "cancelled");
+    for (const o of [status, list, cancelled]) assert.doesNotMatch(JSON.stringify(o), /created_at|finished_at/);
+  });
+
+  test("crawl pages: default limit 25, content cut, finished_at dropped, cursor kept", async () => {
+    const r = out(await callTool("spicrawl_crawl_pages", { crawl_id: "crawl_run" }));
+    assert.equal(sent("/v1/crawl/crawl_run/pages", "GET").query, "?limit=25");
+    assert.equal(r.next_cursor, "cur2");
+    assert.equal(r.data[0].content, "# Home");
+    const big = out(await callTool("spicrawl_crawl_pages", { crawl_id: "crawl_big" }));
+    assert.equal(big.data[0].content.length, 20000);
+    assert.equal(big.data[0].content_truncated, true);
+    const tooMany = await callTool("spicrawl_crawl_pages", { crawl_id: "crawl_run", limit: 101 });
+    assert.ok(tooMany.error || tooMany.result?.isError);
+  });
+
+  test("map posts to /v1/map and keeps links and cost", async () => {
+    const r = out(await callTool("spicrawl_map", { url: "https://docs.test/", render: true }));
+    assert.deepEqual(sent("/v1/map").body, { url: "https://docs.test/", js_render: true });
+    assert.equal(r.total, 2);
+    assert.equal(r.links[1].source, "sitemap");
+    assert.equal(r.credits_charged, 2);
+  });
+
+  test("batch list and cancel: the job ids stay, project ids and timestamps do not", async () => {
+    const list = out(await callTool("spicrawl_batch_list", { status: "running", limit: 5 }));
+    assert.equal(sent("/v1/batch", "GET").query, "?status=running&limit=5");
+    assert.equal(list.batches[0].id, "job_full");
+    assert.equal(list.next_cursor, "bcur2");
+    const cancelled = out(await callTool("spicrawl_batch_cancel", { job_id: "job_full" }));
+    assert.equal(cancelled.status, "cancelling");
+    for (const o of [list, cancelled]) {
+      for (const leak of ["project_id", "prj_0123", "submitted_at", "started_at", "results_expire_at", "status_url", "params"]) {
+        assert.ok(!JSON.stringify(o).includes(leak), `${leak} leaked`);
+      }
+    }
+  });
+
+  test("audit start: the API's defaults are kept, screenshots are not offered, unknown arguments are refused", async () => {
+    const r = out(await callTool("spicrawl_audit_start", { url: "https://shop.test/" }));
+    assert.deepEqual(sent("/v1/audit").body, { url: "https://shop.test/" });
+    assert.deepEqual(r, { id: "audit_run", status: "queued", estimate_credits: 45 });
+    await callTool("spicrawl_audit_start", { url: "https://shop.test/", preset: "brand", max_pages: 4, declared: { legal_name: "Shop" } });
+    assert.deepEqual(sent("/v1/audit").body, { url: "https://shop.test/", preset: "brand", max_pages: 4, declared: { legal_name: "Shop" } });
+    const before = api.requests.length;
+    for (const extra of [{ screenshots: true }, { max_pages: 31 }, { proxy: "http://p:1" }, { session_id: "s" }]) {
+      const bad = await callTool("spicrawl_audit_start", { url: "https://shop.test/", ...extra });
+      assert.ok(bad.error || bad.result?.isError, JSON.stringify(extra));
+    }
+    assert.equal(api.requests.length, before);
+  });
+
+  test("audit get: the report keeps findings and coverage; ids, tenants, traces and timestamps are gone", async () => {
+    const r = out(await callTool("spicrawl_audit_get", { audit_id: "audit_done" }));
+    assert.equal(r.id, "audit_done");
+    assert.equal(r.report.findings[0].code, "POLICY_REFUND_MISSING");
+    assert.deepEqual(r.report.findings[0].evidence, [{ url: "https://shop.test/", quote: "Shop" }]);
+    assert.equal(r.report.coverage[0].source, "robots");
+    assert.equal(r.report.pages[0].content, "refund text");
+    assert.equal(r.report.changes.previous_id, "audit_prev");
+    assert.equal(r.report.screenshots, undefined);
+    const text = JSON.stringify(r);
+    for (const leak of ["org_secret", "01TESTAUDIT", "tr_secret", "f_secret", "ck_secret", "w_secret", "started_at", "completed_at", "fetched_at"]) {
+      assert.ok(!text.includes(leak), `${leak} leaked`);
+    }
+    // A post's own date is the third party's content; the audit's are not offered.
+    assert.equal(r.created_at, undefined);
+  });
+
+  test("audit get: a running audit has a null report, long page text is cut, screenshots never come back", async () => {
+    assert.equal(out(await callTool("spicrawl_audit_get", { audit_id: "audit_run" })).report, null);
+    const big = out(await callTool("spicrawl_audit_get", { audit_id: "audit_big" }));
+    assert.equal(big.report.pages[0].content.length, 20000);
+    assert.equal(big.report.pages[0].content_chars, 100000);
+    const shots = await callTool("spicrawl_audit_get", { audit_id: "audit_shots" });
+    assert.ok(!JSON.stringify(shots).includes("iVBORw0KGgo"));
+    assert.ok(!shots.result.content.some((c) => c.type === "image"));
+  });
+
+  test("audits list and cancel", async () => {
+    const list = out(await callTool("spicrawl_audits_list", { limit: 3 }));
+    assert.equal(sent("/v1/audit", "GET").query, "?limit=3");
+    assert.equal(list.data[0].id, "audit_done");
+    assert.equal(list.next_cursor, "acur2");
+    assert.doesNotMatch(JSON.stringify(list), /org_secret|created_at/);
+    assert.equal(out(await callTool("spicrawl_audit_cancel", { audit_id: "audit_run" })).status, "cancelled");
+    const ended = await callTool("spicrawl_audit_cancel", { audit_id: "audit_ended" });
+    assert.equal(ended.result.isError, true);
+    assert.match(ended.result.content[0].text, /already finished/);
+  });
+
+  test("leak check: fields planted at every depth never survive; every documented field does", async () => {
+    const withoutIds = (v) => JSON.parse(JSON.stringify(v));
+    const calls = [
+      ["spicrawl_crawl_status", { crawl_id: "crawl_leak" }, CRAWL_FULL],
+      ["spicrawl_crawl_cancel", { crawl_id: "crawl_leak" }, CRAWL_FULL],
+      ["spicrawl_crawl_start", { url: "https://leak.test/" }, { id: "crawl_leak", status: "running", url: "https://leak.test/", estimate_credits: 10 }],
+      ["spicrawl_crawls_list", {}, { data: [{ ...CRAWL_FULL, id: "crawl_run", status: "running" }] }],
+      ["spicrawl_crawl_pages", { crawl_id: "crawl_leak" }, { data: [CRAWL_PAGE_FULL], next_cursor: "n" }],
+      ["spicrawl_map", { url: "https://leak.test/" }, { url: "https://leak.test/", links: [{ url: "https://leak.test/", lastmod: "m", source: "links" }], total: 1, truncated: false, complete: true, credits_charged: 1 }],
+      ["spicrawl_audit_get", { audit_id: "audit_leak" }, AUDIT_FULL],
+      ["spicrawl_audit_cancel", { audit_id: "audit_leak" }, AUDIT_FULL],
+      ["spicrawl_audit_start", { url: "https://leak.test/" }, { id: "audit_leak", status: "queued", estimate_credits: 45 }],
+      ["spicrawl_audits_list", { cursor: "leak" }, { data: [AUDIT_FULL], next_cursor: "n" }],
+    ];
+    for (const [name, args, documented] of calls) {
+      const r = await callTool(name, args);
+      assert.ok(!r.result.isError, `${name}: ${JSON.stringify(r)}`);
+      for (const view of [JSON.stringify(r.result.structuredContent), r.result.content[0].text]) {
+        assert.doesNotMatch(view, /LEAKRID|LEAKORG|LEAKTRACE|request_id|org_id|"trace"/, name);
+      }
+      assert.deepEqual(r.result.structuredContent, withoutIds(documented), `${name}: documented fields`);
+    }
+    const jobs = out(await callTool("spicrawl_batch_list", { cursor: "leak" }));
+    assert.doesNotMatch(JSON.stringify(jobs), /LEAKRID|LEAKORG|LEAKTRACE/);
+  });
+
+  test("a token without the scope is refused for the new tools, and an upstream 401 gives an OAuth challenge", async () => {
+    const noBatch = await chatgptPost(mcp.chatgptURL, { token: GOOD_SCRAPE_ONLY, body: toolCall("spicrawl_crawl_status", { crawl_id: "crawl_run" }) });
+    assert.equal(noBatch.res.status, 403);
+    const noScrape = await chatgptPost(mcp.chatgptURL, { token: BATCH_ONLY, body: toolCall("spicrawl_audit_get", { audit_id: "audit_done" }) });
+    assert.equal(noScrape.res.status, 403);
+    const r = await callTool("spicrawl_crawl_status", { crawl_id: "crawl_run" }, REVOKED_KEY);
+    assert.equal(r.result.isError, true);
+    assert.ok(r.result._meta["mcp/www_authenticate"][0].includes('scope="batch"'));
+    const a = await callTool("spicrawl_audit_get", { audit_id: "audit_done" }, REVOKED_KEY);
+    assert.ok(a.result._meta["mcp/www_authenticate"][0].includes('scope="scrape"'));
   });
 });

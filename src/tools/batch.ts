@@ -5,7 +5,7 @@ import { API_ARG_NAMES, COMING_SOON, availableOnly, loose, renameArgs, run, type
 export const jobPath = (id: string) => `/v1/batch/${encodeURIComponent(id)}`;
 
 /** Appends a query string built from the defined entries of `q`. */
-function withQuery(path: string, q: Record<string, string | number | boolean | undefined>): string {
+export function withQuery(path: string, q: Record<string, string | number | boolean | undefined>): string {
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries(q)) if (v !== undefined) params.set(k, String(v));
   const s = params.toString();
@@ -55,6 +55,24 @@ export async function batchResults(
   }
   return out;
 }
+
+export const BATCH_LIST_DESCRIPTION =
+  "List this API key's project's batch jobs, newest first, with status and progress. " +
+  "Returns `{ batches: [...], next_cursor? }`; pass `next_cursor` back as `cursor` for the next page.";
+
+export const BATCH_LIST_INPUT = {
+  status: z
+    .enum(["queued", "running", "paused", "cancelling", "completed", "failed", "cancelled"])
+    .optional()
+    .describe("Only jobs in this status."),
+  limit: z.number().int().min(1).max(200).optional().describe("Page size (default 50, max 200)."),
+  cursor: z.string().optional().describe("`next_cursor` from a previous page, verbatim."),
+};
+
+export const BATCH_CANCEL_DESCRIPTION =
+  "Cancel a batch job: items not yet started are cancelled and will never run; items already finished keep " +
+  "their results; items already running finish first, so the job comes back `cancelling` and moves to " +
+  "`cancelled` when they drain. Cannot be undone — resubmit to run the URLs again. Returns the job object.";
 
 const jobId = z.string().min(1).describe("The batch job id returned by spicrawl_batch_submit or spicrawl_batch_list.");
 
@@ -340,17 +358,8 @@ export const registerBatchTools: RegisterTools = (server, client, { hideUnavaila
     "spicrawl_batch_list",
     {
       title: "List batch jobs",
-      description:
-        "List this API key's project's batch jobs, newest first, with status and progress. " +
-        "Returns `{ batches: [...], next_cursor? }`; pass `next_cursor` back as `cursor` for the next page.",
-      inputSchema: {
-        status: z
-          .enum(["queued", "running", "paused", "cancelling", "completed", "failed", "cancelled"])
-          .optional()
-          .describe("Only jobs in this status."),
-        limit: z.number().int().min(1).max(200).optional().describe("Page size (default 50, max 200)."),
-        cursor: z.string().optional().describe("`next_cursor` from a previous page, verbatim."),
-      },
+      description: BATCH_LIST_DESCRIPTION,
+      inputSchema: BATCH_LIST_INPUT,
       outputSchema: batchListOutput,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -432,10 +441,7 @@ export const registerBatchTools: RegisterTools = (server, client, { hideUnavaila
     "spicrawl_batch_cancel",
     {
       title: "Cancel a batch job",
-      description:
-        "Cancel a batch job: items not yet started are cancelled and will never run; items already finished keep " +
-        "their results; items already running finish first, so the job comes back `cancelling` and moves to " +
-        "`cancelled` when they drain. Cannot be undone — resubmit to run the URLs again. Returns the job object.",
+      description: BATCH_CANCEL_DESCRIPTION,
       inputSchema: { job_id: jobId },
       outputSchema: batchJob,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
