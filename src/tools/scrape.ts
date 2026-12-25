@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { API_ARG_NAMES, COMING_SOON, availableOnly, loose, run, type RegisterTools } from "./common.js";
+import { API_ARG_NAMES, COMING_SOON, EXCLUDE_HIDDEN, PAGE_WARNINGS, availableOnly, loose, run, type RegisterTools } from "./common.js";
 import { attachScreenshots } from "./screenshots.js";
 import { attachPdf } from "./pdf.js";
 import { ActionsSchema, toApiActions } from "./actions.js";
@@ -40,6 +40,11 @@ const ScrapeInput = {
     .array(z.string())
     .optional()
     .describe("CSS selectors to remove (e.g. ['nav','.ad','#cookie'])."),
+  exclude_hidden: z.boolean().optional().describe(EXCLUDE_HIDDEN),
+  solve_captcha: z
+    .boolean()
+    .optional()
+    .describe("Solve captcha widgets embedded in the page before `actions` run. Uses full-browser rendering and costs as such, plus 5 credits for a solve. Turns off `mode=auto`."),
   links: z
     .boolean()
     .default(false)
@@ -177,6 +182,10 @@ const ScrapeInput = {
 // PDF carries `pdf` instead of `content`, and a result the schema rejected would be
 // reported as a tool error AFTER the credits were charged, so nothing here is strict.
 const ScrapeOutput = loose({
+  sections: z
+    .array(loose({ level: z.number().optional(), heading: z.string().optional(), text: z.string().optional() }))
+    .nullish()
+    .describe("With format=json: the main-content markdown split at its headings."),
   content: z.string().optional().describe("The page in the requested format (markdown, text or html); absent for a PDF."),
   url: z.string().optional().describe("The requested URL."),
   final_url: z.string().optional().describe("URL after redirects; may be empty."),
@@ -219,6 +228,7 @@ const PASSTHROUGH = [
   "proxy_verify", "wait_for", "wait_for_timeout", "block_resources", "screenshot_fullpage",
   "screenshot_selector", "screenshot_format", "screenshot_quality", "autoparse", "extract_preset",
   "network_capture", "parse_pdf", "max_cost", "original_status", "allowed_status_codes", "scroll_pages",
+  "exclude_hidden", "solve_captcha",
 ] as const;
 
 // What the description says about the one argument that only exists while it is not hidden.
@@ -234,7 +244,8 @@ server.registerTool(
       "Handles the fetch vs. browser decision, charset decoding, and PDF-to-text for you. " +
       "By default it runs `mode=auto`: a plain fetch first, then JavaScript rendering, then a full browser when the site blocks the request or returns an empty script page, billing only the step that returned the page. " +
       "Leave `render` unset for normal and blocked pages: auto climbs by itself. Set `render: true` (1 credit) when a page loads part of its content with scripts, or when you need `wait_for`; it forces JavaScript rendering with no climbing on a bot check. " +
-      "A `body`, a `session_id`, `stealth`, `render` or a POST/PUT/PATCH/DELETE `method` runs as you set it, without auto. " +
+      "A page that already has text and adds more by script is returned as fetched: pass `render: true` to get the rest. " +
+      "A `body`, a `session_id`, `stealth`, `solve_captcha`, `render` or a POST/PUT/PATCH/DELETE `method` runs as you set it, without auto. " +
       "Do not scrape Spicrawl's own API (for example /v1/jobs/search) with this tool: use the dedicated tool for that API where this server offers one. " +
       `Optionally extract structured data with CSS selectors (\`extract\`) or \`autoparse\`${aiExtractNote}, ` +
       "return discovered `links`, take a `screenshot`, or scope the DOM with `include_tags`/`exclude_tags`. " +
@@ -247,7 +258,8 @@ server.registerTool(
       `\`extract\`, ${aiExtractKey}\`autoparse\`, \`links\`, \`screenshot\` or \`network_capture\` is set, it returns the JSON envelope: ` +
       "`content`, the site's `status`, `credits`, `engine` (the rendering tier: `fetch`, `js` or `browser`), `warnings` and `data` for extraction. " +
       "Screenshots come back as image content blocks; each `screenshots` entry in the JSON keeps its metadata and says which block holds it. " +
-      "A PDF comes back as a resource content block, with its size, the rendering tier and the credits in the JSON.",
+      "A PDF comes back as a resource content block, with its size, the rendering tier and the credits in the JSON. " +
+      PAGE_WARNINGS,
     inputSchema: availableOnly(ScrapeInput, hideUnavailable),
     outputSchema: ScrapeOutput,
     // Not read-only, whatever the default call does: `method` accepts POST/PUT/PATCH/DELETE
@@ -267,12 +279,14 @@ server.registerTool(
     const params: Record<string, unknown> = { url: input.url, response_format: format };
     // A screenshot needs a browser, so it turns rendering on rather than failing with INCOMPATIBLE_FLAGS.
     if (input.render || input.screenshot) params.js_render = true;
+    // The API splits the markdown into `sections` only when asked to.
+    if (format === "json") params.sections = true;
     // Default to mode=auto: a hand-picked plain fetch or js_render gets blocked by bot checks that the
     // escalating ladder clears, and auto bills only the rung that served. The API refuses mode=auto with
     // js_render/stealth; a body is a plain fetch, a session keeps its own rendering and a write method is
     // not escalated, so any of those (or an explicit render:false) keeps the caller's choice.
     const readOnly = !input.method || ["GET", "HEAD", "OPTIONS"].includes(input.method.toUpperCase());
-    if (input.mode === undefined && input.render === undefined && !input.screenshot && !input.stealth &&
+    if (input.mode === undefined && input.render === undefined && !input.screenshot && !input.stealth && !input.solve_captcha &&
         input.body === undefined && !input.session_id && readOnly) params.mode = "auto";
     if (input.main_content_only !== undefined) params.main_content_only = input.main_content_only;
     if (input.include_tags?.length) params.include_tags = input.include_tags;

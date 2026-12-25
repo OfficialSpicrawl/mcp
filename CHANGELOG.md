@@ -3,6 +3,16 @@
 All notable changes to `@spicrawl/mcp` are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.10.0 — Current API, and more ChatGPT tools — 2026-12-25
+
+- **Added:** `exclude_hidden` on `spicrawl_scrape`, batch and crawl: drops text a visitor cannot see.
+- **Added:** `solve_captcha` on `spicrawl_scrape`, and `pages` and `screenshot` on `spicrawl_brand`.
+- **Added:** `ignore_patterns` on monitors. A failed `spicrawl_monitor_check` says why.
+- **Changed:** the descriptions explain the `PAGE_INCOMPLETE`, `PAGE_FALLBACK` and `PAGE_MOSTLY_HIDDEN` warnings, the default rendering of crawl and map, and the `PAGE_ERROR` and `POLICY_REFUND_IN_TERMS` audit findings.
+- **Fixed:** `spicrawl_scrape` with `format: "json"` now returns the `sections` its description promises.
+- **Added:** the ChatGPT endpoint offers `spicrawl_batch_retry`, `spicrawl_batch_add_items`, `spicrawl_batch_close`, `spicrawl_batch_task_content` (and `open` on `spicrawl_batch_submit`), `spicrawl_requests_list`, `spicrawl_request_get`, `spicrawl_usage_reconciliation`, `spicrawl_webhooks_list`, `spicrawl_webhook_get`, `spicrawl_webhook_deliveries`, `spicrawl_feedback` and `spicrawl_docs_index`. No new permission is needed beyond the four you already know; request history and webhooks come under `read`.
+- Creating or changing webhooks, sessions and the remote browser are not on the ChatGPT endpoint yet.
+
 ## 0.9.2 — Caller address on the hosted server — 2026-12-16
 
 - **Fixed:** the hosted server (`/mcp` and `/chatgpt/mcp`) now passes its caller's address to the API in `X-Forwarded-For`. Before, every hosted call was recorded as coming from the server itself. It is sent only when `SPICRAWL_BASE_URL` is a loopback address, never to a remote API. The stdio server is unchanged.

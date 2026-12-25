@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { ILayerClient } from "../client.js";
-import { API_ARG_NAMES, COMING_SOON, availableOnly, loose, renameArgs, run, type RegisterTools } from "./common.js";
+import { API_ARG_NAMES, COMING_SOON, EXCLUDE_HIDDEN, PAGE_WARNINGS, availableOnly, loose, renameArgs, run, type RegisterTools } from "./common.js";
 
 export const jobPath = (id: string) => `/v1/batch/${encodeURIComponent(id)}`;
 
@@ -161,6 +161,7 @@ const batchResultLine = loose({
   })
     .nullish()
     .describe("Why the item failed. Absent on success."),
+  warnings: z.array(z.string()).nullish().describe("Advisories about this item."),
   finished_at: z.string().nullish().describe("ISO-8601 time the item reached its terminal status."),
 });
 
@@ -207,6 +208,7 @@ const sharedParams = {
       "Output format for every item (`response_format`): markdown, text or raw html. spicrawl_batch_submit defaults to 'markdown', the same as spicrawl_scrape; an item's own `response_format` overrides it. Batch does not return the JSON envelope; for `json` (markdown `content` and `sections`) use spicrawl_scrape.",
     ),
   main_content_only: z.boolean().optional().describe("Strip each page to its main article."),
+  exclude_hidden: z.boolean().optional().describe(EXCLUDE_HIDDEN),
   premium_proxy: z.boolean().optional().describe(COMING_SOON + "Use residential managed-pool exits for every URL."),
   proxy_country: z
     .string()
@@ -232,6 +234,7 @@ type SharedInput = {
   render?: boolean;
   format?: string;
   main_content_only?: boolean;
+  exclude_hidden?: boolean;
   premium_proxy?: boolean;
   proxy_country?: string;
   wait?: number;
@@ -246,6 +249,7 @@ function sharedBody(input: SharedInput): Record<string, unknown> {
   if (input.render !== undefined) b.js_render = input.render;
   if (input.format !== undefined) b.response_format = input.format;
   if (input.main_content_only !== undefined) b.main_content_only = input.main_content_only;
+  if (input.exclude_hidden !== undefined) b.exclude_hidden = input.exclude_hidden;
   if (input.premium_proxy !== undefined) b.premium_proxy = input.premium_proxy;
   if (input.proxy_country !== undefined) b.proxy_country = input.proxy_country;
   if (input.wait !== undefined) b.wait = input.wait;
@@ -286,6 +290,8 @@ const itemsInput = {
 
 export const registerBatchTools: RegisterTools = (server, client, { hideUnavailable }) => {
   const shared = availableOnly(sharedParams, hideUnavailable);
+  // Not offered on an append: the API discards top-level page settings there.
+  const { exclude_hidden: _excludeHidden, ...appendShared } = shared;
 
   // -------------------------------------------------------------------------
   // spicrawl_batch_submit — POST /v1/batch
@@ -395,7 +401,8 @@ export const registerBatchTools: RegisterTools = (server, client, { hideUnavaila
         "Return a page of FINISHED items of a batch job (one record per item: seq, url, external_id, status, error, " +
         "and content, or a `result_url` API path (GET /v1/batch/{id}/tasks/{seq}/content, same key) for large bodies). Unfinished items are not listed yet. Returns " +
         "`{ results: [...], next_cursor? }`; pass `next_cursor` back as `cursor` for the next page. " +
-        "Results expire after the job's retention window (410 Gone).",
+        "Results expire after the job's retention window (410 Gone). An item can carry `warnings`. " +
+        PAGE_WARNINGS,
       inputSchema: {
         job_id: jobId,
         status: z
@@ -475,10 +482,11 @@ export const registerBatchTools: RegisterTools = (server, client, { hideUnavaila
       title: "Add URLs to an open batch job",
       description:
         "Append URLs to a batch job that was submitted with `open: true`. Same item vocabulary as " +
-        "`spicrawl_batch_submit` (EITHER `urls` or `items`, not both, plus shared settings for these new items). Fails with CONFLICT " +
+        "`spicrawl_batch_submit` (EITHER `urls` or `items`, not both). New items run with the job's original settings: top-level page " +
+        "settings here are only validated, not applied, so set them on `items` entries. Spends credits for each page fetched. Fails with CONFLICT " +
         "if the job is closed or finished. Not idempotent: calling twice adds the URLs twice. " +
         "Returns `{ job, items_added, items_dispatched }`.",
-      inputSchema: { job_id: jobId, ...itemsInput, ...shared },
+      inputSchema: { job_id: jobId, ...itemsInput, ...appendShared },
       outputSchema: batchAddItemsOutput,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },

@@ -37,6 +37,16 @@ export function availableOnly<T extends z.ZodRawShape>(shape: T, hide: boolean):
   ) as T;
 }
 
+/** What the warnings about a page's content mean, for the tools whose results carry them. */
+export const PAGE_WARNINGS =
+  "Warnings to act on: `PAGE_INCOMPLETE` (returned, but it looks like an error screen, a loading placeholder or untranslated text keys: " +
+  "try again with `render: true`), `PAGE_FALLBACK` (a later try returned less text or a broken page, so the earlier, fuller page was " +
+  "returned: check it has what you need), `PAGE_MOSTLY_HIDDEN` (`exclude_hidden` removed most of the text: retry without it).";
+
+export const EXCLUDE_HIDDEN =
+  "Drop text a visitor cannot see (the `hidden` attribute or inline styles; stylesheet or script hiding is not detected). Default false. " +
+  "Applies to markdown, text and json.";
+
 /**
  * A tool result that carries an object for the tool's `outputSchema`: `data` is the
  * structuredContent, and `text` (default: `data` as pretty JSON) is the text block
