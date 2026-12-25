@@ -746,7 +746,7 @@ async function freePort() {
 }
 
 /** Spawns `node dist/http.js` against `apiURL` and waits for /healthz. `env` overrides the defaults. */
-export async function startMcp(apiURL, env = {}) {
+export async function startMcp(apiURL, env = {}, attempts = 3) {
   const port = await freePort();
   const child = spawn(process.execPath, ["dist/http.js"], {
     cwd: PKG_DIR,
@@ -761,11 +761,17 @@ export async function startMcp(apiURL, env = {}) {
   });
   let stderr = "";
   child.stderr.on("data", (d) => (stderr += d));
+  // A test file that dies before its `after` hook must not leave the server running.
+  process.once("exit", () => child.kill("SIGKILL"));
 
   const base = `http://127.0.0.1:${port}`;
   const deadline = Date.now() + 10_000;
   for (;;) {
-    if (child.exitCode !== null) throw new Error(`dist/http.js exited ${child.exitCode}:\n${stderr}`);
+    if (child.exitCode !== null) {
+      // Another process can take the free port between freePort() and the server's listen.
+      if (attempts > 1 && stderr.includes("EADDRINUSE")) return startMcp(apiURL, env, attempts - 1);
+      throw new Error(`dist/http.js exited ${child.exitCode}:\n${stderr}`);
+    }
     try {
       const r = await fetch(`${base}/healthz`);
       if (r.ok) break;

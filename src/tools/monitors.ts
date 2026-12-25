@@ -39,6 +39,10 @@ const webhookEndpointId = z
   .max(64)
   .describe("The webhook endpoint that receives monitor.changed and monitor.failed, from spicrawl_webhooks_list. Must be one of your endpoints.");
 const pathPatterns = z.array(z.string().max(200)).max(20);
+const ignorePatterns = z
+  .array(z.string().max(200))
+  .max(20)
+  .describe("Up to 20 regular expressions (RE2 syntax, 200 characters each, none matching empty text). Every match is cut from the extracted markdown (escapes included) before comparing, e.g. a timestamp or view counter.");
 const maxPages = z
   .number()
   .int()
@@ -71,6 +75,7 @@ const MONITOR_OUT = loose({
   max_pages: z.number().nullish().describe("Site monitors only."),
   include_paths: z.array(z.string()).nullish(),
   exclude_paths: z.array(z.string()).nullish(),
+  ignore_patterns: z.array(z.string()).nullish(),
   max_credits_per_run: z.number().nullish(),
   pages_tracked: z.number().nullish().describe("Site monitors only: pages tracked now."),
   last_run: loose({
@@ -151,6 +156,9 @@ const CHECK_OUT = loose({
   event_id: z.string().nullish().describe("The change event, when outcome is changed."),
   credits: z.number().nullish().describe("Credits this check cost."),
   run: loose({}).nullish().describe("Site monitors only: the counts of the run."),
+  last_error: z.string().nullish().describe("Why the check failed, when outcome is failed."),
+  error_code: z.string().nullish().describe("The scrape error code behind a failed page check."),
+  request_id: z.string().nullish().describe("The request log id of a failed page check's fetch (see spicrawl_request_get)."),
 });
 
 const DELETED_OUT = loose({
@@ -194,6 +202,7 @@ export const MONITOR_CREATE_INPUT = {
   max_pages: maxPages.optional(),
   include_paths: pathPatterns.optional().describe("Site monitors only: path patterns a page must match to be kept. Empty keeps every path."),
   exclude_paths: pathPatterns.optional().describe("Site monitors only: path patterns that drop a page. Applied after include_paths."),
+  ignore_patterns: ignorePatterns.optional(),
   max_credits_per_run: maxCreditsPerRun.optional(),
 };
 
@@ -215,6 +224,7 @@ export const MONITOR_UPDATE_INPUT = {
   max_pages: maxPages.optional(),
   include_paths: pathPatterns.optional().describe("Site monitors only. Replaces the whole list."),
   exclude_paths: pathPatterns.optional().describe("Site monitors only. Replaces the whole list."),
+  ignore_patterns: ignorePatterns.optional().describe("Replaces the whole list; [] clears it. Changing it stores a new baseline without reporting a change."),
   max_credits_per_run: maxCreditsPerRun.nullable().optional().describe("Site monitors only. null removes the cap."),
 };
 
@@ -232,6 +242,7 @@ export const MONITOR_DELETE_DESCRIPTION =
 export const MONITOR_CHECK_DESCRIPTION =
   "Run one check of a monitor now, fetching the page fresh (never from cache), and return when it is done: `outcome` (changed, " +
   "unchanged, not_modified or failed), the change `event_id` if there was one, and the credits it cost. A change queues the usual notification. " +
+  "A failed check says why in `last_error`, and for a page also `error_code`. " +
   "Spends credits every time, at the same price as a scheduled check; for a site monitor that is the whole run. Ask the person before " +
   "running it on a large site.";
 

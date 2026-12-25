@@ -285,12 +285,12 @@ describe("where the tool is offered", () => {
     assert.equal((await call(partner, "spicrawl_feedback", { request_id: "req_new" })).isError, true);
   });
 
-  test("the ChatGPT server does not", async () => {
+  test("the ChatGPT server does too", async () => {
     const { res, json } = await chatgptPost(mcp.chatgptURL, { token: oat("good"), body: { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} } });
     assert.equal(res.status, 200);
     const list = json.result.tools.map((t) => t.name);
     assert.ok(list.includes("spicrawl_scrape"));
-    assert.ok(!list.includes("spicrawl_feedback"));
+    assert.ok(list.includes("spicrawl_feedback"));
   });
 
   test("a partner error has no report hint", async () => {

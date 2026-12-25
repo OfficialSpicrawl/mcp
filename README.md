@@ -86,7 +86,7 @@ Check each site's terms and `robots.txt` before you scrape it.
 
 | Tool | What it does | Key parameters |
 |---|---|---|
-| `spicrawl_scrape` | Retrieve one URL as `markdown` (default), `text`, `html`, `json` or `pdf`, with optional rendering, extraction, links, screenshots and browser actions. | `url`, `format`, `render`, `mode`, `main_content_only`, `include_tags`, `exclude_tags`, `extract`, `autoparse`, `links`, `screenshot`, `actions`, `wait_for`, `scroll_pages`, `session_id`, `proxy`, `cache`, `max_cost`, `method`, `custom_headers`, `body` |
+| `spicrawl_scrape` | Retrieve one URL as `markdown` (default), `text`, `html`, `json` or `pdf`, with optional rendering, extraction, links, screenshots and browser actions. | `url`, `format`, `render`, `mode`, `main_content_only`, `include_tags`, `exclude_tags`, `extract`, `autoparse`, `links`, `screenshot`, `actions`, `wait_for`, `scroll_pages`, `exclude_hidden`, `solve_captcha`, `session_id`, `proxy`, `cache`, `max_cost`, `method`, `custom_headers`, `body` |
 
 To call a site's JSON API or submit a POST form, set `method` to POST, PUT, PATCH or DELETE and pass `body` (a plain fetch, with the workspace's body feature enabled). See [sending a request body](https://docs.spicrawl.com/guides/post-requests).
 
@@ -94,7 +94,7 @@ To call a site's JSON API or submit a POST form, set `method` to POST, PUT, PATC
 
 | Tool | What it does | Key parameters |
 |---|---|---|
-| `spicrawl_brand` | A site's identity, logo links, icons, colours, fonts, images, video links and socials from one rendered page. Links only; nothing is downloaded. Billed like a JavaScript-rendered scrape (3 credits typically). | `url`, `include` |
+| `spicrawl_brand` | A site's identity, logo links, icons, colours, fonts, images, video links and socials from one rendered page. Links only; nothing is downloaded. Billed as a full-browser render: 8 credits per page read. | `url`, `include`, `pages`, `screenshot` |
 
 ### Job search
 
@@ -123,7 +123,7 @@ Start with `spicrawl_map` to see a site's URLs, then crawl with a small `limit` 
 | Tool | What it does | Key parameters |
 |---|---|---|
 | `spicrawl_map` | List a site's URLs from its sitemaps and start page, without fetching content. Answers at once. | `url`, `limit` (default 1000, max 10000), `include_paths`, `exclude_paths`, `sitemap`, `allow_subdomains`, `render` |
-| `spicrawl_crawl_start` | Crawl a site in the background; returns `id` and `estimate_credits`. | `url`, `limit` (required), `max_depth` (default 3, max 10), `include_paths`, `exclude_paths`, `allow_subdomains`, `sitemap`, `ignore_query_params`, `max_credits`, `format` (adds `json`), `links`, `main_content_only`, `render`, `mode`, `wait_for`, `timeout` |
+| `spicrawl_crawl_start` | Crawl a site in the background; returns `id` and `estimate_credits`. | `url`, `limit` (required), `max_depth` (default 3, max 10), `include_paths`, `exclude_paths`, `allow_subdomains`, `sitemap`, `ignore_query_params`, `max_credits`, `format` (adds `json`), `links`, `main_content_only`, `exclude_hidden`, `render`, `mode`, `wait_for`, `timeout` |
 | `spicrawl_crawl_status` | One crawl's status, page counts and credits used. | `crawl_id` |
 | `spicrawl_crawl_pages` | A page of the crawl's pages with their content; works while the crawl runs. Each page has its `metadata` (`title`, `description`, `lang`, `canonical`), and its `links` when the crawl asked for them. Long content is cut (`content_truncated`). | `crawl_id`, `status`, `limit` (default 50, max 200), `cursor` |
 | `spicrawl_crawl_cancel` | Stop a running crawl; fetched pages keep their content. | `crawl_id` |
@@ -210,7 +210,7 @@ Offered to a key with the `monitors` scope. A monitor watches one page (`scope` 
 |---|---|---|---|
 | `spicrawl_monitors_list` | Every monitor, with its schedule and whether it is enabled. | none | no |
 | `spicrawl_monitor_get` | One monitor's schedule, failures and last run. | `monitor_id` | no |
-| `spicrawl_monitor_create` | Start watching a page or a site. The first check is a baseline and reports nothing. | `url`, `scope`, `max_pages`, `selector`, `interval_seconds`, `confirm_checks`, `js_render`, `webhook_endpoint_id` | no |
+| `spicrawl_monitor_create` | Start watching a page or a site. The first check is a baseline and reports nothing. | `url`, `scope`, `max_pages`, `selector`, `interval_seconds`, `confirm_checks`, `js_render`, `ignore_patterns`, `webhook_endpoint_id` | no |
 | `spicrawl_monitor_update` | Change the interval, selector, endpoint or limits, or re-enable a disabled monitor. `scope` cannot change. | `monitor_id` and the fields to change | no |
 | `spicrawl_monitor_delete` | Delete a monitor and its change history. | `monitor_id` | yes |
 | `spicrawl_monitor_check` | Check now, fetching the page fresh. Spends credits. | `monitor_id` | no |
@@ -539,22 +539,25 @@ Authentication takes OAuth access tokens (`spicrawl_oat_…`) only:
 
 - No token: `401` with `WWW-Authenticate: Bearer resource_metadata="https://mcp.spicrawl.com/.well-known/oauth-protected-resource/chatgpt/mcp", scope="scrape batch monitors read"`.
 - A bad, inactive, expired or wrong-audience token, or an API key (`spicrawl_live_…`/`spicrawl_test_…`, never accepted here): the same `401` plus `error="invalid_token", error_description="…"`.
-- A tool call the token's scopes do not cover: `403` with `error="insufficient_scope"`. `spicrawl_scrape`, `spicrawl_map` and the audit tools need `scrape`; the batch and crawl tools need `batch`; the monitor tools need `monitors`; the usage tools need `read`; the docs tools need only a valid token. The challenge lists the scopes the token already has plus the missing one. A token that was granted only `scrape batch` keeps working for every tool it could call before; the first call to a monitor or usage tool asks for the missing permission.
+- A tool call the token's scopes do not cover: `403` with `error="insufficient_scope"`. `spicrawl_scrape`, `spicrawl_map` and the audit tools need `scrape`; the batch and crawl tools need `batch`; the monitor tools need `monitors`; the usage, request history and webhook tools need `read`; `spicrawl_feedback` and the docs tools need only a valid token. The challenge lists the scopes the token already has plus the missing one. A token that was granted only `scrape batch` keeps working for every tool it could call before; the first call to a monitor or `read` tool asks for the missing permission.
 - The authorization server unreachable or refusing this server's secret: `503` with `Retry-After`.
 
 Each token is checked with `POST <issuer>/api/oauth/introspect` (`Authorization: Bearer <SPICRAWL_OAUTH_INTROSPECT_SECRET>`, form body `token=…`). Only `active: true` with `aud` equal to the resource is accepted. A positive answer is cached by the token's SHA-256 for at most 30 seconds and never past its `exp`. Tools run upstream under the `api_key` the introspection returns; neither it nor the token is logged. If the API refuses that key mid-call, the tool returns an error whose `_meta["mcp/www_authenticate"]` carries a fresh `invalid_token` challenge, and the token is dropped from the cache.
 
-The endpoint lists thirty-two tools, each with explicit `readOnlyHint`/`destructiveHint`/`openWorldHint`, a title, and `securitySchemes: [{type: "oauth2", scopes: [...]}]` (also in `_meta.securitySchemes`):
+The endpoint lists 44 tools, each with explicit `readOnlyHint`/`destructiveHint`/`openWorldHint`, a title, and `securitySchemes: [{type: "oauth2", scopes: [...]}]` (also in `_meta.securitySchemes`):
 
 | Tool | Scopes | Arguments |
 |---|---|---|
-| `spicrawl_scrape` | `scrape` | `url` (http/https only), `format` (`markdown`/`text`/`html`/`json`), `render` (unset: Spicrawl picks the rendering; `true` forces JavaScript rendering; `false` a plain fetch), `main_content_only`, `include_tags`, `exclude_tags`, `links`, `extract` (CSS selectors), `autoparse`, `wait_for`, `scroll_pages` (render, costs as a full browser), `cache`, `cache_ttl`, `max_cost` (default 5). Always an HTTP GET. |
-| `spicrawl_brand` | `scrape` | `url`, `include`. As on `/mcp`. |
+| `spicrawl_scrape` | `scrape` | `url` (http/https only), `format` (`markdown`/`text`/`html`/`json`), `render` (unset: Spicrawl picks the rendering; `true` forces JavaScript rendering; `false` a plain fetch), `main_content_only`, `include_tags`, `exclude_tags`, `links`, `extract` (CSS selectors), `autoparse`, `wait_for`, `scroll_pages` (render, costs as a full browser), `exclude_hidden`, `cache`, `cache_ttl`, `max_cost` (default 5). Always an HTTP GET. |
+| `spicrawl_brand` | `scrape` | `url`, `include`, `pages`. No screenshots. |
 | `spicrawl_jobs_search` | `scrape` | The `/mcp` arguments except `find_contacts` (contact lookup is not offered here). Postings come back without `people`. |
-| `spicrawl_batch_submit` | `batch` | `urls` (1 to 25), `format`, `render`, `main_content_only`, `max_cost`, `credit_budget` (default 50). |
+| `spicrawl_batch_submit` | `batch` | `urls` (1 to 25), `format`, `render`, `main_content_only`, `exclude_hidden`, `open`, `max_cost`, `credit_budget` (default 50). |
 | `spicrawl_batch_status` | `batch` | `job_id`. |
 | `spicrawl_batch_results` | `batch` | `job_id`, `status`, `limit` (default 25, max 100), `cursor`. |
 | `spicrawl_batch_list`, `spicrawl_batch_cancel` | `batch` | As on `/mcp`: `status`, `limit`, `cursor`; `job_id`. |
+| `spicrawl_batch_add_items` | `batch` | `job_id`, `urls` (1 to 25), for a job started with `open`. |
+| `spicrawl_batch_close`, `spicrawl_batch_retry` | `batch` | `job_id`. A retry spends credits. |
+| `spicrawl_batch_task_content` | `batch` | `job_id`, `seq`. |
 | `spicrawl_map` | `scrape` | As on `/mcp`. |
 | `spicrawl_crawl_start` | `batch` | The `/mcp` arguments except `mode`. `limit` is at most 100 (default 10) and `max_credits` defaults to 50. |
 | `spicrawl_crawl_status`, `spicrawl_crawl_cancel` | `batch` | `crawl_id`. |
@@ -573,13 +576,19 @@ The endpoint lists thirty-two tools, each with explicit `readOnlyHint`/`destruct
 | `spicrawl_monitor_review` | `monitors` | `monitor_id`, `event_id`, `reviewed`. |
 | `spicrawl_usage` | `read` | `from`, `to`, `group_by` (`day`, `engine`, `feature`), `metrics`. No grouping by API key or project. |
 | `spicrawl_usage_summary` | `read` | none. |
-| `spicrawl_docs_search`, `spicrawl_docs_read` | none | As on `/mcp`. |
+| `spicrawl_usage_reconciliation` | `read` | `day`. |
+| `spicrawl_requests_list`, `spicrawl_request_get` | `read` | `all_projects`, `limit` (max 100), `status`, `only_errors`, `before`, `before_id`; `id`. No proxy or timing details. |
+| `spicrawl_webhooks_list`, `spicrawl_webhook_get`, `spicrawl_webhook_deliveries` | `read` | `webhook_id`, `limit`. Read-only; a receiver's `url` is cut to its origin. |
+| `spicrawl_feedback` | none | As on `/mcp`; `request_id` is a request's `id` from `spicrawl_requests_list`. |
+| `spicrawl_docs_search`, `spicrawl_docs_read`, `spicrawl_docs_index` | none | As on `/mcp`. |
+
+Not offered here, because the login server has no permission for them yet: creating, changing, testing and deleting webhooks, sessions, and the remote browser.
 
 `spicrawl_scrape` is read-only here, unlike on `/mcp`: this endpoint only sends a GET, with no `method`, body, headers or `actions`. `spicrawl_batch_submit`, `spicrawl_crawl_start`, `spicrawl_audit_start`, `spicrawl_monitor_create` and `spicrawl_monitor_check` are not read-only, because they start work that spends credits. The cancel tools and `spicrawl_monitor_delete` are destructive. Monitors take no webhook here, so read changes with `spicrawl_monitor_changes` or `spicrawl_monitors_latest_changes`.
 
 `spicrawl_batch_results` fills in the content of a succeeded item that the results page lists without it, which happens while the job is still finishing, from `GET /v1/batch/{id}/tasks/{seq}/content`. It fetches at most 25 items and 2 MiB per page. An item that can't be read yet comes back `unavailable`, and one past the size cap `omitted`.
 
-Every other argument is refused, not dropped. Results keep the content, the site's status and the credits charged; request ids, org, key, project and webhook ids, engine and proxy details and storage references are left out. Monitor and usage replies keep the times that are the data (when a change was seen, the next check, when the allowance resets).
+Every other argument is refused, not dropped. Results keep the content, the site's status and the credits charged; org, key and project ids, proxy details and storage references are left out, and scrape and batch results carry no request ids. Monitor and usage replies keep the times that are the data (when a change was seen, the next check, when the allowance resets).
 
 Installed globally (`npm install -g @spicrawl/mcp`), the command is `spicrawl-mcp` (alias `spicrawl-mcp-server`), with `--http`, `--version` and `--help`.
 
