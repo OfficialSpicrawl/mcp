@@ -9,7 +9,7 @@ key (held by a platform that resells Spicrawl) is offered 18 instead: the partne
 ## Before you start
 
 1. The user needs a Spicrawl API key. Create one at https://app.spicrawl.com/signup. Keys start with
-   `spicrawl_live_` or `spicrawl_test_`. The free tier includes 1,000 credits per month, and empty or
+   `spicrawl_live_` or `spicrawl_test_`. The Free plan is a one-time trial of 1,000 credits, and empty or
    blocked pages are not charged.
 2. Ask the user for the key. Do not invent one, and do not write it into a file inside a project
    repository. It belongs in the MCP settings file, which lives in the user's home directory.
