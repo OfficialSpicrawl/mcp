@@ -30,6 +30,16 @@ export const USER_AGENT = `spicrawl-mcp/${PACKAGE_VERSION}`;
 /** The public Spicrawl API; set SPICRAWL_BASE_URL for a self-hosted or local stack. */
 const DEFAULT_BASE_URL = "https://api.spicrawl.com";
 const DEFAULT_TIMEOUT_MS = 120_000;
+/** A self-hosted server's keys start with this. */
+export const SELF_HOSTED_KEY_PREFIX = "spicrawl_self_";
+export const SELF_HOSTED_BASE_URL_NEEDED =
+  "This is a self-hosted key. Set SPICRAWL_BASE_URL to your server's address, for example http://localhost:8080.";
+
+/** Whether a self-hosted key would be sent to the hosted API, which it must never reach. */
+export function selfKeyForHostedAPI(apiKey: string, baseURL: string = DEFAULT_BASE_URL): boolean {
+  if (!apiKey.startsWith(SELF_HOSTED_KEY_PREFIX) || !URL.canParse(baseURL)) return false;
+  return new URL(baseURL).hostname.replace(/\.$/, "") === new URL(DEFAULT_BASE_URL).hostname;
+}
 /**
  * Where the public docs live when nothing in the environment says otherwise:
  * the root of their own host. llms.txt and the API's error doc_url links point
@@ -194,10 +204,11 @@ export class ILayerClient {
   constructor(config: ClientConfig) {
     if (!config.apiKey) {
       throw new Error(
-        "SPICRAWL_API_KEY is required. Set it to an Spicrawl API key (spicrawl_live_...) in the MCP server's environment.",
+        "SPICRAWL_API_KEY is required. Set it to an Spicrawl API key (spicrawl_...) in the MCP server's environment.",
       );
     }
     this.baseURL = (config.baseURL || DEFAULT_BASE_URL).replace(/\/+$/, "");
+    if (selfKeyForHostedAPI(config.apiKey, this.baseURL)) throw new Error(SELF_HOSTED_BASE_URL_NEEDED);
     this.publicBaseURL = apiBase((config.publicBaseURL || this.baseURL).replace(/\/+$/, ""));
     this.apiKey = config.apiKey;
     this.docsBaseURL = (config.docsBaseURL || docsBaseFromEnv()).replace(/\/+$/, "");

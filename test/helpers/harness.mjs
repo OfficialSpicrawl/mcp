@@ -25,7 +25,10 @@ export const SCOPED_KEY = `spicrawl_live_${"d".repeat(52)}`;
 export const WEBHOOKS_KEY = `spicrawl_live_${"e".repeat(52)}`;
 export const MONITORS_KEY = `spicrawl_live_${"f".repeat(52)}`;
 
-const VALID_KEYS = new Set([VALID_KEY, OTHER_VALID_KEY, PARTNER_KEY, SCOPED_KEY, WEBHOOKS_KEY, MONITORS_KEY]);
+/** A self-hosted server's key; the fake API answers GET /v1/key for it as an ordinary one. */
+export const SELF_KEY = `spicrawl_self_${"g".repeat(52)}`;
+
+const VALID_KEYS = new Set([SELF_KEY, VALID_KEY, OTHER_VALID_KEY, PARTNER_KEY, SCOPED_KEY, WEBHOOKS_KEY, MONITORS_KEY]);
 
 /** What GET /v1/key answers for each kind of key. */
 const KEY_INFO = {

@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { McpServer, type RegisteredTool, type ToolCallback } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { AnySchema, ZodRawShapeCompat } from "@modelcontextprotocol/sdk/server/zod-compat.js";
-import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import { ILayerClient, PACKAGE_VERSION } from "./client.js";
+import { CallToolRequestSchema, type ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
+import { ILayerClient, PACKAGE_VERSION, SELF_HOSTED_KEY_PREFIX } from "./client.js";
 import type { RegisterTools, ToolOptions } from "./tools/common.js";
 import type { ToolProfile } from "./profile.js";
 import { registerPartnerTools } from "./tools/partner.js";
@@ -174,6 +174,50 @@ export class SpicrawlMcpServer extends McpServer {
   }
 }
 
+/**
+ * A self-hosted server serves only scrape, map, crawl and the request log, so the tools
+ * needing any other route are left out for its keys.
+ */
+const SELF_HOSTED_TOOLS = new Set([
+  "spicrawl_scrape",
+  "spicrawl_map",
+  "spicrawl_crawl_start",
+  "spicrawl_crawl_status",
+  "spicrawl_crawl_pages",
+  "spicrawl_crawl_cancel",
+  "spicrawl_crawls_list",
+  "spicrawl_requests_list",
+]);
+
+/**
+ * Disables every tool a self-hosted server cannot run, so tools/list leaves it out, and
+ * answers a call to it by name with why. Must be called before any tool is registered:
+ * the SDK installs its tools/call handler on the first registration.
+ */
+function limitToSelfHosted(server: McpServer) {
+  const hidden = new Set<string>();
+  const setRequestHandler = server.server.setRequestHandler.bind(server.server);
+  server.server.setRequestHandler = ((schema: unknown, handler: (request: any, extra: any) => any) =>
+    setRequestHandler(
+      schema as typeof CallToolRequestSchema,
+      schema !== CallToolRequestSchema
+        ? handler
+        : (request, extra) =>
+            hidden.has(request.params.name)
+              ? { isError: true, content: [{ type: "text" as const, text: `${request.params.name} is not available on a self-hosted Spicrawl server.` }] }
+              : handler(request, extra),
+    )) as typeof server.server.setRequestHandler;
+  const register = server.registerTool.bind(server);
+  server.registerTool = ((name: string, config: any, cb: any) => {
+    const tool = register(name, config, cb);
+    if (!SELF_HOSTED_TOOLS.has(name)) {
+      hidden.add(name);
+      tool.disable();
+    }
+    return tool;
+  }) as typeof server.registerTool;
+}
+
 /** Environment values read as "on": `1`, `true`, `yes` or `on`, in any case. */
 const TRUTHY = /^(1|true|yes|on)$/i;
 
@@ -215,14 +259,17 @@ export interface ServerOptions {
  */
 export function buildServer(client: ILayerClient, options: ServerOptions = {}): McpServer {
   const toolOptions: ToolOptions = { hideUnavailable: options.hideUnavailable ?? hideUnavailableFromEnv() };
+  const selfHosted = client.apiKey.startsWith(SELF_HOSTED_KEY_PREFIX);
   const server = new SpicrawlMcpServer(
     { name: SERVER_NAME, version: SERVER_VERSION },
-    // Only the standard set registers spicrawl_feedback, so only it gets the sentence about reporting.
-    { instructions: options.profile === "partner" ? undefined : SERVER_INSTRUCTIONS },
+    // Only the standard set offers spicrawl_feedback, so only it gets the sentence about reporting.
+    { instructions: selfHosted || options.profile === "partner" ? undefined : SERVER_INSTRUCTIONS },
   );
-  const scopes = options.scopes ?? [];
+  if (selfHosted) limitToSelfHosted(server);
+  // A self-hosted key gets every group registered, so each tool it cannot use says why when called.
+  const scopes = selfHosted ? ["webhooks", "monitors"] : (options.scopes ?? []);
   const registers: RegisterTools[] =
-    options.profile === "partner"
+    options.profile === "partner" && !selfHosted
       ? [registerPartnerTools, registerDocsTools]
       : [
           registerScrapeTools,
@@ -239,7 +286,9 @@ export function buildServer(client: ILayerClient, options: ServerOptions = {}): 
           registerFeedbackTools,
           ...(scopes.includes("webhooks") ? [registerWebhookTools] : []),
           ...(scopes.includes("monitors") ? [registerMonitorTools] : []),
+          ...(selfHosted ? [registerPartnerTools] : []),
         ];
   for (const register of registers) register(server, client, toolOptions);
+  if (selfHosted) client.feedbackTools = false; // an error must not point at a hidden tool
   return server;
 }
