@@ -3,6 +3,10 @@
 All notable changes to `@spicrawl/mcp` are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **Added:** when the API sends a notice about your account's trial usage (`X-Spicrawl-Notice`), the tool result carries it as a separate text block, `Spicrawl account notice: ...`, after the result. It is never part of page content or `structuredContent`, and each kind of notice is shown once, however its counts change (see the README).
+
 ## 0.10.0 — Current API, and more ChatGPT tools — 2026-12-25
 
 - **Added:** `exclude_hidden` on `spicrawl_scrape`, batch and crawl: drops text a visitor cannot see.

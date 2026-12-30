@@ -221,6 +221,10 @@ Offered to a key with the `monitors` scope. A monitor watches one page (`scope` 
 
 The webhook and monitor tools are not in the keyless tool list or the server card, because they depend on the key's scopes.
 
+### Account notices
+
+Spicrawl may send a one-line notice about your own trial usage, with a billing link. The server adds it to a tool result as a separate last text block, `Spicrawl account notice: ...`, never inside the page content or `structuredContent`. Each kind of notice is shown once (a changed count alone does not repeat it) per server process (stdio) or once per session (hosted `/mcp`).
+
 ### Coming soon
 
 The schemas accept `ai_extract`, `stealth`, `extract_preset`, `premium_proxy`, `proxy_country` and `sticky_key` ahead of launch. Agents should not send them yet. To list only what works today, set `SPICRAWL_MCP_HIDE_UNAVAILABLE=1` (see [Environment variables](https://github.com/OfficialSpicrawl/mcp#environment-variables)).
