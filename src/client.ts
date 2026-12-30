@@ -89,6 +89,19 @@ function headerNotes(headers: Headers): string[] {
   return note ? [note] : [];
 }
 
+/**
+ * The `X-Spicrawl-Notice` header: one line about the caller's own account. It is treated as
+ * untrusted text: terminal escapes and anything but printable ASCII are dropped, and it is
+ * cut at 300 characters. "" means there is nothing to show.
+ */
+export function cleanNotice(raw: string | null): string {
+  return (raw ?? "")
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
+    .replace(/[^\x20-\x7e]/g, "")
+    .slice(0, 300)
+    .trim();
+}
+
 /** The RFC 7807 problem shape every Spicrawl error uses. */
 interface Problem {
   code?: string;
@@ -190,6 +203,8 @@ export class ILayerClient {
    * does a failure carry feedbackUrl, so a surface without the tool never tells an agent to call it.
    */
   feedbackTools = false;
+  private readonly seenNotices = new Set<string>();
+  private notice = "";
 
   constructor(config: ClientConfig) {
     if (!config.apiKey) {
@@ -203,6 +218,19 @@ export class ILayerClient {
     this.docsBaseURL = (config.docsBaseURL || docsBaseFromEnv()).replace(/\/+$/, "");
     this.timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.forwardedFor = config.forwardedFor;
+  }
+
+  /**
+   * The account notice of an earlier answer, unless its kind was already returned: texts that
+   * differ only in their numbers (a running count) are one kind.
+   */
+  takeNotice(): string | undefined {
+    const notice = this.notice;
+    this.notice = "";
+    const kind = notice.replace(/\d[\d,]*/g, "#");
+    if (!notice || this.seenNotices.has(kind)) return undefined;
+    this.seenNotices.add(kind);
+    return notice;
   }
 
   /** POST /v1/scrape — retrieve, render, and extract one URL. */
@@ -248,6 +276,8 @@ export class ILayerClient {
     } finally {
       clearTimeout(timer);
     }
+    // Kept until a tool result takes it, so it travels beside the result and never inside it.
+    this.notice = cleanNotice(response.headers.get("x-spicrawl-notice")) || this.notice;
     options.onHeaders?.(response.headers);
 
     // A PDF (`response_format=pdf`) is bytes: read as text it would be corrupted.

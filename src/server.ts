@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { McpServer, type RegisteredTool, type ToolCallback } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { AnySchema, ZodRawShapeCompat } from "@modelcontextprotocol/sdk/server/zod-compat.js";
-import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { ILayerClient, PACKAGE_VERSION } from "./client.js";
 import type { RegisterTools, ToolOptions } from "./tools/common.js";
 import type { ToolProfile } from "./profile.js";
@@ -149,6 +149,9 @@ export type RequiredToolAnnotations = ToolAnnotations & {
  * silently drop an argument or ship without its hints.
  */
 export class SpicrawlMcpServer extends McpServer {
+  /** Whose account notices the tool results carry, each as its own last text block. */
+  noticeSource?: ILayerClient;
+
   override registerTool<
     OutputArgs extends ZodRawShapeCompat | AnySchema,
     InputArgs extends undefined | ZodRawShapeCompat | AnySchema = undefined,
@@ -166,10 +169,16 @@ export class SpicrawlMcpServer extends McpServer {
   ): RegisteredTool {
     // The strict object parses to exactly what the raw shape did, so the
     // callback's argument type is unchanged; only the declared type widens.
+    const withNotice = async (...args: unknown[]) => {
+      const result = await (cb as (...a: unknown[]) => CallToolResult | Promise<CallToolResult>)(...args);
+      const notice = this.noticeSource?.takeNotice();
+      if (!notice) return result;
+      return { ...result, content: [...result.content, { type: "text" as const, text: `Spicrawl account notice: ${notice}` }] };
+    };
     return super.registerTool(
       name,
       { ...config, inputSchema: strictInputSchema(config.inputSchema) as InputArgs },
-      cb,
+      withNotice as ToolCallback<InputArgs>,
     );
   }
 }
@@ -220,6 +229,7 @@ export function buildServer(client: ILayerClient, options: ServerOptions = {}): 
     // Only the standard set registers spicrawl_feedback, so only it gets the sentence about reporting.
     { instructions: options.profile === "partner" ? undefined : SERVER_INSTRUCTIONS },
   );
+  server.noticeSource = client;
   const scopes = options.scopes ?? [];
   const registers: RegisterTools[] =
     options.profile === "partner"

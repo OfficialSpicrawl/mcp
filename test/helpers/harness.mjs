@@ -389,6 +389,8 @@ export async function startFakeApi() {
     monitorReview: { latest: [], changes: { mon_1: [] }, latestProblem: null, reviewProblem: null },
     /** While true, the monitor list, latest-changes and usage routes answer the fully documented, fully planted bodies below. */
     leak: false,
+    /** When set, every answer (successes and errors) carries it as X-Spicrawl-Notice. */
+    notice: "",
     /** Every request received: { method, path, auth, body }. */
     requests: [],
     url: "",
@@ -400,6 +402,7 @@ export async function startFakeApi() {
       req.socket.destroy();
       return;
     }
+    if (api.notice) res.setHeader("X-Spicrawl-Notice", api.notice);
     const chunks = [];
     for await (const c of req) chunks.push(c);
     const raw = Buffer.concat(chunks).toString("utf8");
