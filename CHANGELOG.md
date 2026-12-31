@@ -3,6 +3,12 @@
 All notable changes to `@spicrawl/mcp` are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.11.0 — Self-hosted servers — 2026-12-31
+
+- **Added:** the server works against a self-hosted Spicrawl server. Set `SPICRAWL_BASE_URL` to your server's address and `SPICRAWL_API_KEY` to its `spicrawl_self_` key.
+- **Added:** with a `spicrawl_self_` key, only the tools a self-hosted server can run are listed: scrape, map, crawl and the request list. Calling another tool says it needs the hosted service.
+- **Security:** a `spicrawl_self_` key is never sent to the hosted API. Without your server's address the key is refused before any network call.
+
 ## 0.10.0 — Current API, and more ChatGPT tools — 2026-12-25
 
 - **Added:** `exclude_hidden` on `spicrawl_scrape`, batch and crawl: drops text a visitor cannot see.
