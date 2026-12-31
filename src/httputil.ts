@@ -43,8 +43,8 @@ export function forwardedFor(req: IncomingMessage, baseURL: string): string | un
   return [req.headers["x-forwarded-for"], req.socket.remoteAddress].filter(Boolean).join(", ") || undefined;
 }
 
-/** Spicrawl API keys (`spicrawl_live_…`, `spicrawl_test_…`). */
-export const KEY_RE = /^spicrawl_(live|test)_[A-Za-z0-9_-]{8,}$/;
+/** Spicrawl API keys (`spicrawl_live_…`, `spicrawl_test_…`, or `spicrawl_self_…` from a self-hosted server). */
+export const KEY_RE = /^spicrawl_(live|test|self)_[A-Za-z0-9_-]{8,}$/;
 
 /**
  * The API key a caller of /mcp sent, or null. Tried in order, the first that has a

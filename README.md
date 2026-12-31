@@ -507,6 +507,21 @@ A stdio-only client runs `npx -y @spicrawl/mcp` with `SPICRAWL_API_KEY` in its e
 
 With no docs variable set, a server pointed at a self-hosted API reads that API's own docs at `<SPICRAWL_PUBLIC_BASE_URL or SPICRAWL_BASE_URL>/docs`.
 
+## Self-hosted server
+
+To use a self-hosted Spicrawl server, set two environment variables:
+
+```bash
+export SPICRAWL_BASE_URL=http://127.0.0.1:8080   # your server's address
+export SPICRAWL_API_KEY=spicrawl_self_...        # your server's key
+```
+
+A `spicrawl_self_` key is never sent to the hosted API: without your server's address the MCP server refuses it.
+
+Over HTTP (`--http`), set `SPICRAWL_BASE_URL` on the MCP server; each caller sends the `spicrawl_self_` key as the bearer token.
+
+With a `spicrawl_self_` key, the tools available are `spicrawl_scrape`, `spicrawl_map`, `spicrawl_crawl_start`, `spicrawl_crawl_status`, `spicrawl_crawl_pages`, `spicrawl_crawl_cancel`, `spicrawl_crawls_list` and `spicrawl_requests_list` (always empty on a self-hosted server). The other tools are not listed, and calling one returns an error.
+
 ## Self-host the MCP server over HTTP
 
 The hosted endpoint runs this package's Streamable HTTP server. To run your own:

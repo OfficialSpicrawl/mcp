@@ -14,7 +14,7 @@
  * install globally) or when every bin is the same file, so the HTTP server is a
  * flag here rather than a second bin. `node dist/http.js` still runs it directly.
  *
- *   SPICRAWL_API_KEY   required — a Spicrawl key (spicrawl_live_...)
+ *   SPICRAWL_API_KEY   required — a Spicrawl key (spicrawl_...)
  *   SPICRAWL_BASE_URL  optional — default https://api.spicrawl.com
  *   SPICRAWL_PUBLIC_BASE_URL  optional — base for URLs handed back to the caller
  *                    (browser connect URL); default SPICRAWL_BASE_URL

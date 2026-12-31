@@ -8,8 +8,8 @@
  *   GET /.well-known/mcp/server-card.json  static server card for directories (src/card.ts), no auth
  *   /chatgpt/mcp and its OAuth metadata: see src/chatgpt/http.ts (off by default)
  *
- * Auth is the caller's own Spicrawl API key, in `Authorization: Bearer spicrawl_live_...`
- * or, for gateways that cannot send a Bearer prefix, a raw `Authorization: spicrawl_live_...`,
+ * Auth is the caller's own Spicrawl API key, in `Authorization: Bearer spicrawl_...`
+ * or, for gateways that cannot send a Bearer prefix, a raw `Authorization: spicrawl_...`,
  * `x-api-key` or `api-key` (see apiKeyFromRequest; never a query parameter);
  * every tool call runs upstream under that key. The tools a session is offered depend on
  * its key: a partner key gets the partner tools (src/profile.ts). One MCP server per session, and
@@ -47,7 +47,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { isInitializeRequest, LATEST_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS } from "@modelcontextprotocol/sdk/types.js";
-import { ILayerClient, USER_AGENT } from "./client.js";
+import { ILayerClient, SELF_HOSTED_BASE_URL_NEEDED, USER_AGENT, selfKeyForHostedAPI } from "./client.js";
 import { buildServer, isTruthy, SERVER_NAME, SERVER_VERSION } from "./server.js";
 import { apiKeyFromRequest, forwardedFor, originAllowed, presentsCredentials, readJSON, rpcError } from "./httputil.js";
 import { chatgptConfigFromEnv, type ChatgptConfig } from "./chatgpt/oauth.js";
@@ -177,7 +177,7 @@ async function answerDiscovery(req: IncomingMessage, res: ServerResponse): Promi
         serverInfo: { name: SERVER_NAME, version: SERVER_VERSION },
         instructions:
           "No API key was sent, so the tools are listed but none can be called. Send your Spicrawl API key as " +
-          "'Authorization: Bearer spicrawl_live_...' or in an 'x-api-key' header to use them.",
+          "'Authorization: Bearer spicrawl_...' or in an 'x-api-key' header to use them.",
       };
     } else if (m.method === "tools/list") {
       result = { tools };
@@ -202,7 +202,7 @@ async function handleMcp(req: IncomingMessage, res: ServerResponse) {
       if (await answerDiscovery(req, res)) return;
     }
     return rpcError(res, 401, -32001,
-      "Unauthorized: send your Spicrawl API key as 'Authorization: Bearer spicrawl_live_...' (or in an 'x-api-key' header)",
+      "Unauthorized: send your Spicrawl API key as 'Authorization: Bearer spicrawl_...' (or in an 'x-api-key' header)",
       { "WWW-Authenticate": 'Bearer realm="spicrawl-mcp"' });
   }
   const keyHash = hashKey(key);
@@ -236,6 +236,10 @@ async function handleMcp(req: IncomingMessage, res: ServerResponse) {
   // Only a new session is checked: an existing one is already bound to this
   // key's hash, and re-asking the API on every call would double its load.
   // The caller is the address that opened the session.
+  // Before the key check, which would send the key.
+  if (selfKeyForHostedAPI(key, BASE_URL)) {
+    return rpcError(res, 401, -32001, `Unauthorized: ${SELF_HOSTED_BASE_URL_NEEDED}`, { "WWW-Authenticate": 'Bearer realm="spicrawl-mcp"' });
+  }
   const caller = forwardedFor(req, BASE_URL);
   const check = await checkKey(key, caller);
   if (!check.ok) {
